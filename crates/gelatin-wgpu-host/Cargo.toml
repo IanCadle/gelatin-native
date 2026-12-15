@@ -1,0 +1,27 @@
+[package]
+name = "gelatin-wgpu-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Zero-drift native wgpu + winit renderer host and CLI benchmark runner for @gelatin/native"
+
+[lib]
+name = "gelatin_wgpu_host"
+path = "src/lib.rs"
+
+[[bin]]
+name = "gelatin-native-bench"
+path = "src/main.rs"
+
+[dependencies]
+gelatin-abi.workspace = true
+gelatin-xform.workspace = true
+gelatin-anim.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+pollster.workspace = true
+bytemuck.workspace = true
+png.workspace = true
+naga.workspace = true
+rapier3d.workspace = true

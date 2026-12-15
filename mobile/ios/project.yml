@@ -1,0 +1,30 @@
+name: GelatinNativeIOS
+options:
+  bundleIdPrefix: dev.gelatin
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  GelatinNativeIOS:
+    type: application
+    platform: iOS
+    sources:
+      - GelatinMetalViewController.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.gelatin.nativebench
+        SWIFT_OBJC_BRIDGING_HEADER: GelatinIosBridge.h
+        LIBRARY_SEARCH_PATHS:
+          - "$(SRCROOT)/../../target/aarch64-apple-ios/release"
+        OTHER_LDFLAGS:
+          - "-lgelatin_mobile_ios"
+          - "-framework"
+          - "Metal"
+          - "-framework"
+          - "QuartzCore"
+          - "-framework"
+          - "JavaScriptCore"
+          - "-framework"
+          - "UIKit"
+        CODE_SIGN_STYLE: Manual
+        ARCHS: arm64
+        ONLY_ACTIVE_ARCH: NO

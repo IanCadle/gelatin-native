@@ -1,0 +1,13 @@
+[package]
+name = "gelatin-anim"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "#![no_std] zero-alloc SIMD skeletal TRS sampling, bone FK matrix palette, and morph-target blending kernel for @gelatin/native & WebGPU"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Intentionally 0 external crates — pure #![no_std] SIMD (x86_64 SSE2/AVX2, aarch64 NEON, wasm32 SIMD128).

@@ -1,0 +1,14 @@
+# Rust & native build artifacts
+target/
+out/
+*.dll
+*.exe
+*.pdb
+*.so
+*.dylib
+*.apk
+*.ipa
+
+# Node / IDE
+node_modules/
+.DS_Store

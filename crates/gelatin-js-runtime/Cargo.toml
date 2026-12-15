@@ -1,0 +1,17 @@
+[package]
+name = "gelatin-js-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Native V8 (+ macOS/iOS JSC architecture) JS runtime exposing W3C navigator.gpu over wgpu 31 and zero-copy Gelatin SIMD kernels"
+
+[dependencies]
+gelatin-abi.workspace = true
+gelatin-xform.workspace = true
+gelatin-anim.workspace = true
+gelatin-wgpu-host.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+naga.workspace = true
+v8.workspace = true
