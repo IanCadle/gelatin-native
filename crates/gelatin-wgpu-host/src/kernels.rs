@@ -1,5 +1,5 @@
 //! Direct static bridges to `gelatin_abi`, `gelatin_xform`, and `gelatin_anim`, plus a
-//! zero-dependency dynamic loader for Gelatin 4's native `cdylib` kernels
+//! zero-dependency dynamic loader for Gelatin's native `cdylib` kernels
 //! (`gelatin_native_bvh`, `gelatin_native_meshlet`, `gelatin_native_solid`, `gelatin_native_spatial`, `gelatin_native_terrain`).
 
 use std::ffi::CString;
@@ -101,7 +101,7 @@ mod dl {
     }
 }
 
-/// Dynamic handle to a compiled native Gelatin 4 kernel DLL (`gelatin_native_meshlet`, `gelatin_native_bvh`, etc.).
+/// Dynamic handle to a compiled native Gelatin kernel DLL (`gelatin_native_meshlet`, `gelatin_native_bvh`, etc.).
 pub struct NativeKernelLib {
     raw: dl::RawLib,
     pub path: PathBuf,
@@ -147,7 +147,7 @@ impl NativeKernelLib {
         None
     }
 
-    /// Query `abi_version()` exported by every Gelatin 4 kernel via `gelatin_abi::wasm_no_std_runtime!()`.
+    /// Query `abi_version()` exported by every Gelatin kernel via `gelatin_abi::wasm_no_std_runtime!()`.
     pub fn abi_version(&self) -> Result<u32, String> {
         let cname = CString::new("abi_version").unwrap();
         let ptr = unsafe { self.raw.symbol(&cname) }
@@ -168,7 +168,7 @@ impl NativeKernelLib {
     }
 }
 
-/// Output summary of running Gelatin 4's native `gelatin_native_meshlet` DAG builder on a mesh.
+/// Output summary of running Gelatin's native `gelatin_native_meshlet` DAG builder on a mesh.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NativeMeshletDagSummary {
     pub abi_version: u32,

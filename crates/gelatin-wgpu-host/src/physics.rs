@@ -172,7 +172,7 @@ impl PhysicsWorldBridge {
         Some([q.x, q.y, q.z, q.w])
     }
 
-    /// Return the 3x4 row-major affine rows `(m0, m1, m2)` matching Gelatin 4's `RenderInstanceGpu`.
+    /// Return the 3x4 row-major affine rows `(m0, m1, m2)` matching Gelatin's `RenderInstanceGpu`.
     pub fn body_affine_rows(&self, id: usize, scale: [f32; 3]) -> Option<([f32; 4], [f32; 4], [f32; 4])> {
         let p = self.body_position(id)?;
         let q = self.body_rotation(id)?;

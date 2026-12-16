@@ -1,5 +1,5 @@
 //! `gelatin-native-bench` CLI binary supporting `--scene furnace | lights256 | clod | anim36`.
-//! Executes real canonical Gelatin 4 `wgpu 31.0.1` render/compute pipelines with hardware `TIMESTAMP_QUERY`
+//! Executes real canonical Gelatin `wgpu 31.0.1` render/compute pipelines with hardware `TIMESTAMP_QUERY`
 //! (`median`, `p95`, `p99`), PNG readback, `gelatin-anim`, `gelatin_native_meshlet`, and real `rapier3d`.
 
 use std::path::PathBuf;
@@ -146,7 +146,7 @@ fn main() {
             Ok(n) => {
                 let c = verify_pipeline_shader_contracts_cpu().expect("shader contract error");
                 println!(
-                    "[gelatin-native-bench] Validated {n}/{n} canonical Gelatin4 WGSL modules + {c}/7 pipeline contracts via naga 31.0.1"
+                    "[gelatin-native-bench] Validated {n}/{n} canonical Gelatin WGSL modules + {c}/7 pipeline contracts via naga 31.0.1"
                 );
             }
             Err(errs) => {

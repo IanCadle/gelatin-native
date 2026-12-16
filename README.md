@@ -1,6 +1,6 @@
 # `@gelatin/native`
 
-Zero-drift native Rust + `wgpu 31.0.1` + embedded Google V8 (`15.8`) runtime, SIMD kernel suite, and mobile host for **Gelatin 4** — sharing **100% canonical extracted Gelatin 4 WGSL shaders** (`41/41` standalone modules + `7/7` pipeline contracts validated via `naga 31.0.1`) and native SIMD crates (`gelatin-abi`, `gelatin-xform`, `gelatin-anim`, `rapier3d 0.36.1`, and all 5 Gelatin 4 native cdylib kernels) with **zero Chromium and zero Electron**.
+Zero-drift native Rust + `wgpu 31.0.1` + embedded Google V8 (`15.8`) runtime, SIMD kernel suite, and mobile host for **Gelatin** — sharing **100% canonical extracted Gelatin WGSL shaders** (`41/41` standalone modules + `7/7` pipeline contracts validated via `naga 31.0.1`) and native SIMD crates (`gelatin-abi`, `gelatin-xform`, `gelatin-anim`, `rapier3d 0.36.1`, and all 5 Gelatin native cdylib kernels) with **zero Chromium and zero Electron**.
 
 ## Binary Footprint & Architecture
 
@@ -9,7 +9,7 @@ Zero-drift native Rust + `wgpu 31.0.1` + embedded Google V8 (`15.8`) runtime, SI
 | **`gelatin-native-bench.exe`** (`crates/gelatin-wgpu-host`) | **`8.15 MB`** pure Rust `wgpu 31.0.1` + `winit 0.30` native host (`Vulkan` / `Direct3D 12` / `Metal`), `GPURenderBundle` replay, hardware `TIMESTAMP_QUERY`, PNG readback, `--backend vulkan\|dx12\|auto`, `--json` |
 | **`gelatin-native.exe`** (`crates/gelatin-js-runtime`) | **`50.60 MB`** standalone JS/TS runner embedding **Google V8 `15.8.62.23`** (`v8 158.1.0`) + W3C `navigator.gpu` over native `wgpu 31.0.1` + zero-copy native SIMD kernels (with `JavaScriptCore` mobile host in `src/jsc_host.rs`) |
 | **`crates/gelatin-anim`** | Native SIMD forward-kinematics, keyframe sampling (`STEP`/`LINEAR`/`CUBICSPLINE`), morph-target blending, and `36×65` (`2,340` joints) skin matrix palette (`0.030 ms/frame`) |
-| **`crates/native-kernels/{bvh,meshlet,solid,spatial,terrain}`** | Native C-ABI `cdylib` wrappers compiling Gelatin 4's exact Rust kernel sources (`ABI v7`) with zero duplication |
+| **`crates/native-kernels/{bvh,meshlet,solid,spatial,terrain}`** | Native C-ABI `cdylib` wrappers compiling Gelatin's exact Rust kernel sources (`ABI v7`) with zero duplication |
 | **`crates/gelatin-mobile-android`** & `mobile/android/` | Android `arm64-v8a` Vulkan `android-activity` / `GameActivity` host + Gradle scaffold |
 | **`crates/gelatin-mobile-ios`** & `mobile/ios/` | iOS `aarch64` Metal C-ABI staticlib + `GelatinMetalViewController.swift` + `JavaScriptCore` host (`project.yml`, Ad-Hoc `ExportOptions`) |
 | **`.github/workflows/build-native-mobile.yml`** & **`scripts/run-browserstack-native.mjs`** | Automated Android APK + iOS IPA mobile CI builds and BrowserStack App Automate real-device verification runner |
@@ -33,7 +33,7 @@ Measured at **`1280×720`**, `120` frames, `--headless --json`, on **NVIDIA GeFo
 
 ## Quick Start
 
-Requires sibling checkouts of `../Gelatin4` and `../gelatin-three-bridge` (referenced by path in `Cargo.toml` for zero-drift shader & kernel sharing):
+Requires sibling checkouts of `../Gelatin` and `../gelatin-three-bridge` (referenced by path in `Cargo.toml` for zero-drift shader & kernel sharing):
 
 ```bash
 # Build all native binaries & 5 SIMD cdylib kernels in release mode
@@ -53,7 +53,7 @@ cargo +stable-x86_64-pc-windows-msvc test --release --workspace
 
 ## Scripts
 
-- `scripts/extract-shaders.mjs` — Synchronizes `crates/gelatin-wgpu-host/generated/wgsl/*.wgsl` directly from `../Gelatin4/src/{gpu,meshlet}/`.
+- `scripts/extract-shaders.mjs` — Synchronizes `crates/gelatin-wgpu-host/generated/wgsl/*.wgsl` directly from `../Gelatin/src/{gpu,meshlet}/`.
 - `scripts/build-native-kernels.mjs` — Builds all 5 native cdylib kernels (`bvh`, `meshlet`, `solid`, `spatial`, `terrain`).
 - `scripts/bench-native-engines.mjs` — Automated multi-scene native benchmark harness.
 - `scripts/run-browserstack-native.mjs` — BrowserStack App Automate mobile device upload & telemetry runner.

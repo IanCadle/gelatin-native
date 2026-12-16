@@ -1,5 +1,5 @@
 # `@gelatin/native` — Zero-Drift Native Rust/wgpu Host, SIMD Kernels & V8 JS Runtime Workspace
-# References `../Gelatin4/crates/gelatin-{abi,bvh,meshlet,solid,spatial,terrain}` and
+# References `../Gelatin/crates/gelatin-{abi,bvh,meshlet,solid,spatial,terrain}` and
 # `../gelatin-three-bridge/crates/gelatin-xform` cleanly by path (100% zero code duplication).
 
 [workspace]
@@ -24,7 +24,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-gelatin-abi = { path = "../Gelatin4/crates/gelatin-abi" }
+gelatin-abi = { path = "../Gelatin/crates/gelatin-abi" }
 gelatin-xform = { path = "../gelatin-three-bridge/crates/gelatin-xform" }
 gelatin-anim = { path = "crates/gelatin-anim" }
 gelatin-wgpu-host = { path = "crates/gelatin-wgpu-host" }

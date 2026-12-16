@@ -1,5 +1,5 @@
 //! Canonical benchmark scene builders (`furnace`, `lights256`, `clod`, `anim36`) matching
-//! Gelatin 4's exact WGSL struct byte layouts (`FrameUniforms = 1280 B`, `MaterialGpu = 160 B`,
+//! Gelatin's exact WGSL struct byte layouts (`FrameUniforms = 1280 B`, `MaterialGpu = 160 B`,
 //! `RenderInstanceGpu = 64 B`, `PointLightGpu = 64 B`, `VertexInCol = 72 B`, `VertexInSkinned = 104 B`,
 //! `SkinMetaGpu = 80 B`, `VisUniforms = 64 B`).
 
@@ -44,7 +44,7 @@ impl BenchScene {
     }
 }
 
-/// Exact WGSL `VertexInCol` vertex layout (72 bytes = 18 f32s) matching `Gelatin4/src/gpu/shaders-core.mjs`.
+/// Exact WGSL `VertexInCol` vertex layout (72 bytes = 18 f32s) matching `Gelatin/src/gpu/shaders-core.mjs`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct VertexInCol {
@@ -269,7 +269,7 @@ pub struct BuiltSceneData {
 }
 
 // ============================================================================
-// Camera & Reversed-Z Perspective Math (Matches Gelatin 4 `mat4.perspectiveReversedZ`)
+// Camera & Reversed-Z Perspective Math (Matches Gelatin `mat4.perspectiveReversedZ`)
 // ============================================================================
 
 fn normalize3(v: [f32; 3]) -> [f32; 3] {
@@ -333,7 +333,7 @@ fn invert_mat4(m: &[f32; 16]) -> [f32; 16] {
     ]
 }
 
-/// Build an exact Gelatin 4 `FrameUniformsGpu` (`1280` bytes) with Reversed-Z perspective projection.
+/// Build an exact Gelatin `FrameUniformsGpu` (`1280` bytes) with Reversed-Z perspective projection.
 #[allow(clippy::too_many_arguments)]
 pub fn build_frame_uniforms(
     eye: [f32; 3],
@@ -416,7 +416,7 @@ pub fn build_frame_uniforms(
 // Geometry Generators
 // ============================================================================
 
-/// Generate a procedural UV sphere (matching Gelatin 4 `VertexInCol` layout).
+/// Generate a procedural UV sphere (matching Gelatin `VertexInCol` layout).
 pub fn make_uv_sphere(radius: f32, segs_u: u32, segs_v: u32) -> (Vec<VertexInCol>, Vec<u32>) {
     let mut verts = Vec::with_capacity(((segs_u + 1) * (segs_v + 1)) as usize);
     let mut indices = Vec::with_capacity((segs_u * segs_v * 6) as usize);
@@ -451,7 +451,7 @@ pub fn make_uv_sphere(radius: f32, segs_u: u32, segs_v: u32) -> (Vec<VertexInCol
             let b = a + 1;
             let c = a + ring;
             let d = c + 1;
-            // Outward counter-clockwise (CCW) winding matching Gelatin 4's canonical right-handed convention.
+            // Outward counter-clockwise (CCW) winding matching Gelatin's canonical right-handed convention.
             indices.extend_from_slice(&[a, b, c, b, d, c]);
         }
     }

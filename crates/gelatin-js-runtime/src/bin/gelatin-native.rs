@@ -2,7 +2,7 @@
 //! Executes either:
 //!   1. `--entry <script.mjs>` inside embedded Google V8 (`v8 158.1.0`) + W3C `navigator.gpu`
 //!      over native `wgpu 31.0.1` + zero-copy native SIMD kernels (`gelatin-xform`, `gelatin-anim`,
-//!      Gelatin 4 DLLs) — zero Chromium, zero Electron!
+//!      Gelatin DLLs) — zero Chromium, zero Electron!
 //!   2. `--scene furnace|lights256|clod|anim36` directly on Gelatin's canonical Rust/wgpu pipelines
 //!      with `--cpu-only` (Naga 31.0.1 validation + CPU kernel/scene build telemetry) or live GPU
 //!      (`--headless` / windowed) + structured `--json` receipts.

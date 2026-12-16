@@ -3,7 +3,7 @@
 //!    `GPUShaderModule`, `GPURenderPipeline`, `GPUBindGroup`, `GPUCommandEncoder`, `GPURenderBundleEncoder`)
 //!    backed directly by `WebGpuHostState` (`wgpu 31.0.1` + `naga 31.0.1`) with zero browser/Electron!
 //! 2. Zero-copy `gelatinNative` bindings directly reading/writing V8 TypedArray backing stores
-//!    (`v8::ArrayBufferView::data()`) into `gelatin_xform`, `gelatin_anim`, and native Gelatin 4 DLLs!
+//!    (`v8::ArrayBufferView::data()`) into `gelatin_xform`, `gelatin_anim`, and native Gelatin DLLs!
 
 use std::ffi::c_void;
 use std::path::Path;

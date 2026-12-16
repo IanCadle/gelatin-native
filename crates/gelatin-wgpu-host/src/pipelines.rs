@@ -1,4 +1,4 @@
-//! Real native `wgpu 31.0.1` render & compute pipelines wired directly to Gelatin 4's
+//! Real native `wgpu 31.0.1` render & compute pipelines wired directly to Gelatin's
 //! canonical extracted WGSL shaders (`SKY_WGSL`, `PBR_DIRECT_MESH_WGSL`, `PBR_MESH_SKINNED_WGSL`,
 //! `CLUSTER_LIGHTS_WGSL`, `VISBUF_RASTER_WGSL`, `VISBUF_RESOLVE_DIRECT_SKY_WGSL`, `COMPOSITE_AGX_WGSL`)
 //! for all 4 benchmark scenes (`furnace`, `lights256`, `clod`, `anim36`).
@@ -64,7 +64,7 @@ pub struct BenchRunReport {
     pub rapier_contacts: usize,
 }
 
-/// Shared Gelatin 4 placeholder texture & sampler bundle matching `PBR_GROUP0_BINDINGS_WGSL` (`g0b0..g0b19`).
+/// Shared Gelatin placeholder texture & sampler bundle matching `PBR_GROUP0_BINDINGS_WGSL` (`g0b0..g0b19`).
 struct DefaultPbrResources {
     albedo_arr_view: wgpu::TextureView,
     normal_arr_view: wgpu::TextureView,
@@ -993,7 +993,7 @@ pub fn run_headless_scene_bench(
 }
 
 /// Pure-CPU `naga 31.0.1` contract check verifying every entry point & bind group slot referenced
-/// by `pipelines.rs` exists in the canonical extracted Gelatin 4 WGSL ASTs (0 GPU touches!).
+/// by `pipelines.rs` exists in the canonical extracted Gelatin WGSL ASTs (0 GPU touches!).
 pub fn verify_pipeline_shader_contracts_cpu() -> Result<usize, String> {
     let contracts: &[(&str, &str, &[&str], &[(u32, u32)])] = &[
         ("SKY_WGSL", SKY_WGSL, &["vs_sky", "fs_sky_direct"], &[(0, 0), (0, 1), (0, 2)]),

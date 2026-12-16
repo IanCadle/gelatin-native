@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Builds all 5 zero-duplication native Gelatin 4 cdylib kernels (`gelatin-native-{bvh,meshlet,solid,spatial,terrain}`)
-// directly from `../Gelatin4/crates/gelatin-*/src/lib.rs` (zero edits to `../Gelatin4`).
+// Builds all 5 zero-duplication native Gelatin cdylib kernels (`gelatin-native-{bvh,meshlet,solid,spatial,terrain}`)
+// directly from `../Gelatin/crates/gelatin-*/src/lib.rs` (zero edits to `../Gelatin`).
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -32,4 +32,4 @@ execFileSync(
 const relDir = path.join(rootDir, 'target', 'release');
 const ext = process.platform === 'win32' ? '.dll' : process.platform === 'darwin' ? '.dylib' : '.so';
 const libs = fs.readdirSync(relDir).filter((f) => f.endsWith(ext) && f.includes('gelatin_native_'));
-console.log(`[build-native-kernels] Built ${libs.length} native Gelatin4 kernel libraries:`, libs.join(', '));
+console.log(`[build-native-kernels] Built ${libs.length} native Gelatin kernel libraries:`, libs.join(', '));

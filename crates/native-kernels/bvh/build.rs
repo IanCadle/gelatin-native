@@ -2,12 +2,12 @@ use std::{env, fs, path::PathBuf};
 
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
-    let src_path = manifest_dir.join("../../../../Gelatin4/crates/gelatin-bvh/src/lib.rs");
+    let src_path = manifest_dir.join("../../../../Gelatin/crates/gelatin-bvh/src/lib.rs");
     println!("cargo:rerun-if-changed={}", src_path.display());
     let src = fs::read_to_string(&src_path)
         .unwrap_or_else(|e| panic!("failed to read {}: {}", src_path.display(), e));
     // Strip crate-level inner attributes (#![no_std]) and inner doc comments (//!) so include!() works cleanly
-    // while keeping 100% of Gelatin4's source code verbatim (zero duplication, zero edits to Gelatin4).
+    // while keeping 100% of Gelatin's source code verbatim (zero duplication, zero edits to Gelatin).
     let patched: String = src
         .lines()
         .map(|line| {

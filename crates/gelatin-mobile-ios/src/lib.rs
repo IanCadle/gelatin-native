@@ -4,7 +4,7 @@
 //! - Links Apple's system `JavaScriptCore.framework` on `target_os = "ios"` (`0 KB` binary bloat,
 //!   100% App Store compliant, zero third-party `MAP_JIT` / RWX rejection!).
 //! - Accepts a `CAMetalLayer *` pointer from Swift/UIKit `GelatinMetalViewController`, drives
-//!   canonical Gelatin 4 WGSL pipelines via `wgpu 31.0.1` Metal backend, and emits structured
+//!   canonical Gelatin WGSL pipelines via `wgpu 31.0.1` Metal backend, and emits structured
 //!   `[GELATIN_TELEMETRY] { ... }` JSON receipts for BrowserStack App Automate iPhone 15 Pro Max runs.
 
 use std::ffi::{c_char, c_void, CStr};

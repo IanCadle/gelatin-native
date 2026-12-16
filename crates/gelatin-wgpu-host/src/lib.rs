@@ -1,5 +1,5 @@
 //! `@gelatin/native` — Zero-drift native `wgpu 31.0.1` + `winit 0.30` host sharing canonical
-//! Gelatin 4 WGSL shaders (`extracted from ../Gelatin4/src/gpu/`) and SIMD Rust kernels
+//! Gelatin WGSL shaders (`extracted from ../Gelatin/src/gpu/`) and SIMD Rust kernels
 //! (`gelatin-abi`, `gelatin-xform`, `gelatin-anim`, real `rapier3d 0.36.1`, and native `gelatin-native-*`).
 
 pub mod host;
@@ -13,7 +13,7 @@ pub mod shaders {
     include!("../generated/shaders.rs");
 }
 
-/// Validate all standalone extracted Gelatin 4 WGSL shaders purely on CPU via `naga 31.0.1`.
+/// Validate all standalone extracted Gelatin WGSL shaders purely on CPU via `naga 31.0.1`.
 pub fn validate_all_extracted_shaders_cpu() -> Result<usize, Vec<(String, String)>> {
     let mut errors = Vec::new();
     let mut validator = naga::valid::Validator::new(
@@ -52,7 +52,7 @@ mod tests {
     };
 
     #[test]
-    fn test_all_extracted_gelatin4_wgsl_shaders_and_pipeline_contracts_in_naga_cpu() {
+    fn test_all_extracted_gelatin_wgsl_shaders_and_pipeline_contracts_in_naga_cpu() {
         assert_eq!(std::mem::size_of::<FrameUniformsGpu>(), shaders::FRAME_UNIFORM_BYTES);
         assert_eq!(std::mem::size_of::<MaterialGpu>(), shaders::MATERIAL_GPU_BYTES);
         assert_eq!(std::mem::size_of::<RenderInstanceGpu>(), 64);
@@ -64,7 +64,7 @@ mod tests {
         let verified = verify_pipeline_shader_contracts_cpu().expect("pipeline shader contract mismatch");
         assert_eq!(verified, 7);
         eprintln!(
-            "[gelatin-wgpu-host] Validated {count}/{count} canonical Gelatin4 WGSL shaders + {verified}/7 pipeline contracts via naga 31.0.1 (CPU-only)"
+            "[gelatin-wgpu-host] Validated {count}/{count} canonical Gelatin WGSL shaders + {verified}/7 pipeline contracts via naga 31.0.1 (CPU-only)"
         );
     }
 
@@ -158,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn test_native_gelatin4_cdylib_kernels_load_when_built() {
+    fn test_native_gelatin_cdylib_kernels_load_when_built() {
         assert_eq!(GELATIN_ABI_VERSION, 7);
         if let Some(meshlet_path) = NativeKernelLib::find_kernel("meshlet") {
             let lib = NativeKernelLib::open(&meshlet_path).expect("failed to load gelatin_native_meshlet");

@@ -1,6 +1,6 @@
 //! `gelatin-js-runtime`: Native V8 (+ macOS/iOS JavaScriptCore architecture) JavaScript runtime
 //! exposing thin W3C `navigator.gpu` over `wgpu 31.0.1` and zero-copy native SIMD bindings to
-//! `gelatin-xform`, `gelatin-anim`, and Gelatin 4's native `cdylib` kernels with zero browser/Electron.
+//! `gelatin-xform`, `gelatin-anim`, and Gelatin's native `cdylib` kernels with zero browser/Electron.
 
 pub mod jsc_host;
 pub mod v8_host;
@@ -19,7 +19,7 @@ mod tests {
     fn test_v8_navigator_gpu_and_zero_copy_xform_anim_kernels_cpu_only() {
         let mut rt = GelatinJsRuntime::new(WebGpuHostState::new_cpu_validated());
 
-        // Inject canonical Gelatin 4 SKY_WGSL into JS to prove live naga 31.0.1 shader validation
+        // Inject canonical Gelatin SKY_WGSL into JS to prove live naga 31.0.1 shader validation
         // through W3C `navigator.gpu` + full WebGPU resource lifecycle + zero-copy xform/anim/DLL bindings!
         let escaped_wgsl = SKY_WGSL.replace('\\', "\\\\").replace('`', "\\`").replace("${", "\\${");
         let js = format!(
@@ -28,7 +28,7 @@ mod tests {
   const adapter = await navigator.gpu.requestAdapter();
   const device = await adapter.requestDevice();
 
-  // 1. Validate canonical Gelatin 4 SKY_WGSL through W3C device.createShaderModule()
+  // 1. Validate canonical Gelatin SKY_WGSL through W3C device.createShaderModule()
   const sm = device.createShaderModule({{ label: 'sky', code: `{escaped_wgsl}` }});
   if (!sm.entryPoints.includes('vs_sky') || !sm.entryPoints.includes('fs_sky_direct')) {{
     throw new Error('missing SKY_WGSL entry points: ' + sm.entryPoints.join(','));
@@ -106,7 +106,7 @@ mod tests {
     throw new Error('morph mismatch: ' + oPos.join(','));
   }}
 
-  // 5. Probe native Gelatin 4 DLL kernels
+  // 5. Probe native Gelatin DLL kernels
   const dlls = gelatinNative.kernels.probeNativeDlls();
   return JSON.stringify({{
     v8: gelatinNative.v8Version(),
