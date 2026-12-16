@@ -115,6 +115,50 @@ async function getParallelSessionsRunning(authHeader) {
   return Number(plan.parallel_sessions_running ?? 0);
 }
 
+export async function fetchPostTeardownTelemetry(
+  sessionId,
+  authHeader,
+  { fetchImpl = fetch, maxAttempts = 5, retryDelayMs = 1500 } = {},
+) {
+  let deviceLogsUrl = null;
+  let fallbackLogUrl = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const metaRes = await fetchImpl(`${BS_API_BASE}/sessions/${sessionId}.json`, {
+      headers: { Authorization: authHeader },
+    }).catch(() => null);
+    if (metaRes?.ok) {
+      const meta = await metaRes.json().catch(() => null);
+      const sess = meta?.automation_session ?? meta;
+      deviceLogsUrl = sess?.device_logs_url ?? null;
+      fallbackLogUrl = sess?.logs ?? null;
+      if (deviceLogsUrl) break;
+    }
+    if (attempt + 1 < maxAttempts) await new Promise((r) => setTimeout(r, retryDelayMs));
+  }
+
+  const candidateUrls = [
+    deviceLogsUrl,
+    `${BS_API_BASE}/sessions/${sessionId}/devicelogs`,
+    fallbackLogUrl,
+    `${BS_API_BASE}/sessions/${sessionId}/logs`,
+  ].filter(Boolean);
+
+  for (const url of candidateUrls) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const logRes = await fetchImpl(url, { headers: { Authorization: authHeader } }).catch(() => null);
+      if (logRes?.ok) {
+        const rawLogs = await logRes.text();
+        const parsed = parseTelemetryLogLines(rawLogs);
+        if (parsed.length > 0) return parsed;
+        break;
+      }
+      if (logRes && logRes.status !== 404 && logRes.status !== 202) break;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, retryDelayMs));
+    }
+  }
+  return [];
+}
+
 async function runSingleSession({ target, appUrl, scene, validation, authHeader, outDir }) {
   const payload = buildAppAutomateCapabilities(target, appUrl, { scene, validation });
   const createRes = await fetch(`${BS_HUB_URL}/session`, {
@@ -152,30 +196,25 @@ async function runSingleSession({ target, appUrl, scene, validation, authHeader,
         await fs.writeFile(screenshotPath, Buffer.from(shotJson.value, 'base64'));
       }
     }
-
-    // Pull device logcat / syslog
-    const logRes = await fetch(`${BS_API_BASE}/sessions/${sessionId}/logs`, {
+  } catch (err) {
+    sessionError = err;
+  } finally {
+    // Mandatory teardown so BrowserStack never leaks parallel slots and flushes device logcat/syslog!
+    await fetch(`${BS_HUB_URL}/session/${sessionId}`, {
+      method: 'DELETE',
       headers: { Authorization: authHeader },
-    });
-    if (logRes.ok) {
-      const rawLogs = await logRes.text();
-      telemetry = parseTelemetryLogLines(rawLogs);
-    }
+    }).catch(() => {});
+  }
 
+  // Pull post-teardown device logcat/syslog via `automation_session.device_logs_url` / `/devicelogs`
+  if (!sessionError) {
+    telemetry = await fetchPostTeardownTelemetry(sessionId, authHeader);
     if (validation) {
       const totalValErrs = telemetry.reduce((s, r) => s + Number(r.validationErrors ?? 0), 0);
       if (totalValErrs > 0) {
         throw new Error(`Validation layers reported ${totalValErrs} error(s) on ${target}`);
       }
     }
-  } catch (err) {
-    sessionError = err;
-  } finally {
-    // Mandatory teardown so BrowserStack never leaks parallel slots!
-    await fetch(`${BS_HUB_URL}/session/${sessionId}`, {
-      method: 'DELETE',
-      headers: { Authorization: authHeader },
-    }).catch(() => {});
   }
 
   if (sessionError) throw sessionError;
@@ -222,6 +261,22 @@ async function main() {
       '01-01 12:00:01 I/Gelatin: [GELATIN_TELEMETRY] {"platform":"ios-arm64","backend":"metal","jsEngine":"JavaScriptCore","scene":"clod","validationLayers":false,"validationErrors":0,"gpuMsMedian":1.18}',
     ].join('\n');
     const parsed = parseTelemetryLogLines(sampleLog);
+    const mockDeviceLogs = await fetchPostTeardownTelemetry('dry-session', 'Basic dry', {
+      retryDelayMs: 0,
+      fetchImpl: async (url) => {
+        if (url.endsWith('/sessions/dry-session.json')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ automation_session: { device_logs_url: `${BS_API_BASE}/sessions/dry-session/devicelogs` } }),
+          };
+        }
+        if (url.endsWith('/devicelogs')) {
+          return { ok: true, status: 200, text: async () => sampleLog };
+        }
+        return { ok: false, status: 404, text: async () => '' };
+      },
+    });
     const caps = targets.flatMap((t) =>
       modes.map((val) => buildAppAutomateCapabilities(t, `bs://dry-run-${t}`, { scene: opts.scene, validation: val })),
     );
@@ -234,6 +289,7 @@ async function main() {
       deviceMatrix: DEFAULT_DEVICE_MATRIX,
       generatedSessionPlans: caps.length,
       telemetryParserVerified: parsed.length === 2 && parsed[0].validationErrors === 0 && parsed[1].backend === 'metal',
+      postTeardownDeviceLogsVerified: mockDeviceLogs.length === 2 && mockDeviceLogs[0].platform === 'android-arm64',
     }, null, 2));
     return;
   }

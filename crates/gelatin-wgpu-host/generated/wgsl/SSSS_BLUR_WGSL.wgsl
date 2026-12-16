@@ -28,10 +28,12 @@ const W4=array<vec3f,4>(
 fn evalJimenez(uv:vec2f)->vec4f{
   let c0=textureSampleLevel(srcTex,ssssSmp,uv,0.0);
   if(c0.a<0.5){return c0;}
+  let radScale=clamp(c0.a-1.0,0.0,4.0);
+  if(radScale<=0.001){return c0;}
   let dim=vec2f(textureDimensions(depthTex));
   let px0=vec2i(clamp(uv*dim,vec2f(0.0),dim-vec2f(1.0)));
   let d0=linDepth(textureLoad(depthTex,px0,0));
-  let radius=u_ssss.dirRadius.z;
+  let radius=u_ssss.dirRadius.z*radScale;
   let uvRad=clamp((radius*u_ssss.projParams.z)/max(d0,0.08),0.001,0.055);
   let stepUv=u_ssss.dirRadius.xy*vec2f(uvRad/max(u_ssss.projParams.w,0.1),uvRad)*u_ssss.vpParams.xy;
   let falloff=u_ssss.vpParams.z;
@@ -44,7 +46,7 @@ fn evalJimenez(uv:vec2f)->vec4f{
     for(var s=-1;s<=1;s=s+2){
       let suv=clamp(uv+o*f32(s),vec2f(0.0),uvMax);
       let sc=textureSampleLevel(srcTex,ssssSmp,suv,0.0);
-      if(sc.a>=0.5){
+      if(sc.a>=1.001){
         let spx=vec2i(clamp(suv*dim,vec2f(0.0),dim-vec2f(1.0)));
         let ds=linDepth(textureLoad(depthTex,spx,0));
         let dz=abs(d0-ds);
@@ -58,7 +60,7 @@ fn evalJimenez(uv:vec2f)->vec4f{
       }
     }
   }
-  return vec4f(sum/max(wSum,vec3f(1e-5)),1.0);
+  return vec4f(sum/max(wSum,vec3f(1e-5)),c0.a);
 }
 @fragment fn fs_ssss_blur_h(i:VsOut)->@location(0)vec4f{
   return evalJimenez(i.uv*u_ssss.vpParams.xy);
@@ -67,7 +69,9 @@ fn evalJimenez(uv:vec2f)->vec4f{
   let uv=i.uv*u_ssss.vpParams.xy;
   let orig=textureSampleLevel(origTex,ssssSmp,uv,0.0);
   if(orig.a<0.5){return vec4f(0.0);}
+  let radScale=clamp(orig.a-1.0,0.0,4.0);
+  if(radScale<=0.001){return vec4f(0.0);}
   let blurred=evalJimenez(uv).rgb;
-  let strength=clamp(u_ssss.dirRadius.w,0.0,1.0);
+  let strength=clamp(u_ssss.dirRadius.w*min(radScale,1.0),0.0,1.0);
   return vec4f((blurred-orig.rgb)*strength,0.0);
 }

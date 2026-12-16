@@ -29,9 +29,9 @@ pub const DEPTH_COPY_1X_WGSL: &str = include_str!("wgsl/DEPTH_COPY_1X_WGSL.wgsl"
 pub const DEPTH_PREPASS_WGSL: &str = include_str!("wgsl/DEPTH_PREPASS_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/shaders.mjs`
 pub const DEPTH_RESOLVE_WGSL: &str = include_str!("wgsl/DEPTH_RESOLVE_WGSL.wgsl");
-/// Extracted from `Gelatin/src/gpu/shaders.mjs`
+/// Extracted from `Gelatin/src/gpu/trans-shaders.mjs`
 pub const GLASS_SKINNED_WGSL: &str = include_str!("wgsl/GLASS_SKINNED_WGSL.wgsl");
-/// Extracted from `Gelatin/src/gpu/shaders.mjs`
+/// Extracted from `Gelatin/src/gpu/trans-shaders.mjs`
 pub const GLASS_WGSL: &str = include_str!("wgsl/GLASS_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/shaders.mjs`
 pub const MAT_UV_WGSL: &str = include_str!("wgsl/MAT_UV_WGSL.wgsl");
@@ -65,6 +65,8 @@ pub const PRE_SKIN_CSR_WGSL: &str = include_str!("wgsl/PRE_SKIN_CSR_WGSL.wgsl");
 pub const PRE_SKIN_WGSL: &str = include_str!("wgsl/PRE_SKIN_WGSL.wgsl");
 /// Extracted from `Gelatin/src/meshlet/visbuffer.mjs`
 pub const QUANT_SLAB_WGSL: &str = include_str!("wgsl/QUANT_SLAB_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/trans-shaders.mjs`
+pub const SHADOW_CATCHER_WGSL: &str = include_str!("wgsl/SHADOW_CATCHER_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/extra-shaders.mjs`
 pub const SHADOW_CLIP_WGSL: &str = include_str!("wgsl/SHADOW_CLIP_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/shaders.mjs`
@@ -97,6 +99,14 @@ pub const SSSS_BLUR_WGSL: &str = include_str!("wgsl/SSSS_BLUR_WGSL.wgsl");
 pub const SS_CONTACT_SHADOW_WGSL: &str = include_str!("wgsl/SS_CONTACT_SHADOW_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/extra-shaders.mjs`
 pub const STENCIL_BIT_RESOLVE_WGSL: &str = include_str!("wgsl/STENCIL_BIT_RESOLVE_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/strands.mjs`
+pub const STRAND_DOM_DEPTH_WGSL: &str = include_str!("wgsl/STRAND_DOM_DEPTH_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/strands.mjs`
+pub const STRAND_DOM_OPACITY_WGSL: &str = include_str!("wgsl/STRAND_DOM_OPACITY_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/strands.mjs`
+pub const STRAND_MAIN_WGSL: &str = include_str!("wgsl/STRAND_MAIN_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/strands.mjs`
+pub const STRAND_MOTION_WGSL: &str = include_str!("wgsl/STRAND_MOTION_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/shaders.mjs`
 pub const TAA_WGSL: &str = include_str!("wgsl/TAA_WGSL.wgsl");
 /// Extracted from `Gelatin/src/meshlet/visbuffer.mjs`
@@ -113,16 +123,18 @@ pub const VISBUF_RESOLVE_DIRECT_SKY_WGSL: &str = include_str!("wgsl/VISBUF_RESOL
 pub const VISBUF_RESOLVE_DIRECT_WGSL: &str = include_str!("wgsl/VISBUF_RESOLVE_DIRECT_WGSL.wgsl");
 /// Extracted from `Gelatin/src/meshlet/visbuffer.mjs`
 pub const VISBUF_RESOLVE_WGSL: &str = include_str!("wgsl/VISBUF_RESOLVE_WGSL.wgsl");
-/// Extracted from `Gelatin/src/gpu/shaders.mjs`
+/// Extracted from `Gelatin/src/gpu/trans-shaders.mjs`
 pub const WATER_WGSL: &str = include_str!("wgsl/WATER_WGSL.wgsl");
-/// Extracted from `Gelatin/src/gpu/shaders.mjs`
+/// Extracted from `Gelatin/src/gpu/trans-shaders.mjs`
 pub const WBOIT_ACCUM_WGSL: &str = include_str!("wgsl/WBOIT_ACCUM_WGSL.wgsl");
-/// Extracted from `Gelatin/src/gpu/shaders.mjs`
+/// Extracted from `Gelatin/src/gpu/trans-shaders.mjs`
 pub const WBOIT_RESOLVE_WGSL: &str = include_str!("wgsl/WBOIT_RESOLVE_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/trans-shaders.mjs`
+pub const WBOIT_SKINNED_WGSL: &str = include_str!("wgsl/WBOIT_SKINNED_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/extra-shaders.mjs`
 pub const ZBIN_TILE_LIGHTS_WGSL: &str = include_str!("wgsl/ZBIN_TILE_LIGHTS_WGSL.wgsl");
 
-/// All 49 standalone entry-point WGSL modules extracted from Gelatin.
+/// All 55 standalone entry-point WGSL modules extracted from Gelatin.
 pub const STANDALONE_SHADERS: &[(&str, &str)] = &[
     ("BLOOM_UP_WGSL", BLOOM_UP_WGSL),
     ("BLOOM_WGSL", BLOOM_WGSL),
@@ -146,6 +158,7 @@ pub const STANDALONE_SHADERS: &[(&str, &str)] = &[
     ("PICK_SKINNED_WGSL", PICK_SKINNED_WGSL),
     ("PRE_SKIN_CSR_WGSL", PRE_SKIN_CSR_WGSL),
     ("PRE_SKIN_WGSL", PRE_SKIN_WGSL),
+    ("SHADOW_CATCHER_WGSL", SHADOW_CATCHER_WGSL),
     ("SHADOW_CLIP_WGSL", SHADOW_CLIP_WGSL),
     ("SHADOW_OPAQUE_WGSL", SHADOW_OPAQUE_WGSL),
     ("SHADOW_SCATTER_RANGE_WGSL", SHADOW_SCATTER_RANGE_WGSL),
@@ -161,6 +174,10 @@ pub const STANDALONE_SHADERS: &[(&str, &str)] = &[
     ("SSSS_BLUR_WGSL", SSSS_BLUR_WGSL),
     ("SS_CONTACT_SHADOW_WGSL", SS_CONTACT_SHADOW_WGSL),
     ("STENCIL_BIT_RESOLVE_WGSL", STENCIL_BIT_RESOLVE_WGSL),
+    ("STRAND_DOM_DEPTH_WGSL", STRAND_DOM_DEPTH_WGSL),
+    ("STRAND_DOM_OPACITY_WGSL", STRAND_DOM_OPACITY_WGSL),
+    ("STRAND_MAIN_WGSL", STRAND_MAIN_WGSL),
+    ("STRAND_MOTION_WGSL", STRAND_MOTION_WGSL),
     ("TAA_WGSL", TAA_WGSL),
     ("VISBUF_CLASSIFY_WGSL", VISBUF_CLASSIFY_WGSL),
     ("VISBUF_RASTER_PRIM_INDEX_WGSL", VISBUF_RASTER_PRIM_INDEX_WGSL),
@@ -172,5 +189,6 @@ pub const STANDALONE_SHADERS: &[(&str, &str)] = &[
     ("WATER_WGSL", WATER_WGSL),
     ("WBOIT_ACCUM_WGSL", WBOIT_ACCUM_WGSL),
     ("WBOIT_RESOLVE_WGSL", WBOIT_RESOLVE_WGSL),
+    ("WBOIT_SKINNED_WGSL", WBOIT_SKINNED_WGSL),
     ("ZBIN_TILE_LIGHTS_WGSL", ZBIN_TILE_LIGHTS_WGSL),
 ];

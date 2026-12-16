@@ -21,6 +21,8 @@ const visMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'meshlet
 const preSkinMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'pre-skin.mjs')).href);
 const preSkinCsrMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'pre-skin-csr.mjs')).href);
 const ssssMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'ssss.mjs')).href);
+const strandsMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'strands.mjs')).href);
+const transShadersMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'trans-shaders.mjs')).href);
 
 // Partial WGSL include fragments (no @vertex/@fragment/@compute entry point of their own)
 const FRAGMENT_INCLUDES = new Set([
@@ -40,6 +42,8 @@ for (const [sourceLabel, mod] of [
   ['src/gpu/pre-skin.mjs', preSkinMod],
   ['src/gpu/pre-skin-csr.mjs', preSkinCsrMod],
   ['src/gpu/ssss.mjs', ssssMod],
+  ['src/gpu/strands.mjs', strandsMod],
+  ['src/gpu/trans-shaders.mjs', transShadersMod],
 ]) {
   for (const [name, val] of Object.entries(mod)) {
     if (name.endsWith('_WGSL') && typeof val === 'string') {
