@@ -1,7 +1,7 @@
 //! Canonical benchmark scene builders (`furnace`, `lights256`, `clod`, `anim36`) matching
-//! Gelatin's exact WGSL struct byte layouts (`FrameUniforms = 1280 B`, `MaterialGpu = 160 B`,
+//! Gelatin's exact WGSL struct byte layouts (`FrameUniforms = 1296 B`, `MaterialGpu = 160 B`,
 //! `RenderInstanceGpu = 64 B`, `PointLightGpu = 64 B`, `VertexInCol = 72 B`, `VertexInSkinned = 104 B`,
-//! `SkinMetaGpu = 80 B`, `VisUniforms = 64 B`).
+//! `SkinMetaGpu = 80 B`, `VisUniforms = 80 B`).
 
 use bytemuck::{Pod, Zeroable};
 
@@ -119,17 +119,21 @@ pub struct SkinMetaGpu {
     pub params: [u32; 4], // x=jointStride, y=morphCount, z=vertexCount, w=0
 }
 
-/// Exact WGSL `VisUniforms` uniform struct (`64` bytes) matching `VISBUF_RASTER_WGSL` & `VISBUF_RESOLVE_DIRECT_SKY_WGSL`.
+/// Exact WGSL `VisUniforms` uniform struct (`80` bytes) matching `VISBUF_RASTER_WGSL` & `VISBUF_RESOLVE_DIRECT_SKY_WGSL`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 pub struct VisUniformsGpu {
-    pub geom_off: [u32; 4], // x=qVertWordOff, y=mVertWordOff, z=mTriWordOff, w=descWordOff
-    pub dyn_off: [u32; 4],  // x=instWordOff, y=prevInstWordOff, z=infoWordOff, w=matWordOff
-    pub screen: [f32; 4],   // x=width, y=height, z=1/width, w=1/height
-    pub cfg: [u32; 4],      // x=vizMode, y=useOwnMat, z=hasOwnTex, w=targetMatId
+    pub geom_off: [u32; 4],   // x=qVertWordOff, y=mVertWordOff, z=mTriWordOff, w=descWordOff
+    pub dyn_off: [u32; 4],    // x=instWordOff, y=prevInstWordOff, z=infoWordOff, w=matWordOff
+    pub screen: [f32; 4],     // x=width, y=height, z=1/width, w=1/height
+    pub cfg: [u32; 4],        // x=vizMode, y=useOwnMat, z=hasOwnTex, w=targetMatId
+    pub pass2_base: [u32; 4], // x=clusterBaseOffset (0 for Pass 1, pass1Count for Pass 2)
 }
 
-/// Exact WGSL `FrameUniforms` uniform struct (`FRAME_UNIFORM_BYTES = 1280` bytes).
+/// Exact WGSL `FrameUniforms` buffer size (`FRAME_UNIFORM_BYTES + 16 = 1296` bytes including trailing `timeInfo: vec4f`).
+pub const FRAME_UNIFORM_GPU_BYTES: usize = FRAME_UNIFORM_BYTES + 16;
+
+/// Exact WGSL `FrameUniforms` uniform struct (`FRAME_UNIFORM_GPU_BYTES = 1296` bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct FrameUniformsGpu {
@@ -164,6 +168,7 @@ pub struct FrameUniformsGpu {
     pub prev_view_proj: [f32; 16],
     pub hdri_params: [f32; 4],
     pub post_params: [f32; 4],
+    pub time_info: [f32; 4], // [prevTime, dt, drsUvScaleX, drsUvScaleY]
 }
 
 /// Packed GPU VisBuffer slab payload for `--scene clod` (100M+ virtual triangles!).
@@ -333,7 +338,7 @@ fn invert_mat4(m: &[f32; 16]) -> [f32; 16] {
     ]
 }
 
-/// Build an exact Gelatin `FrameUniformsGpu` (`1280` bytes) with Reversed-Z perspective projection.
+/// Build an exact Gelatin `FrameUniformsGpu` (`1296` bytes) with Reversed-Z perspective projection.
 #[allow(clippy::too_many_arguments)]
 pub fn build_frame_uniforms(
     eye: [f32; 3],
@@ -409,7 +414,113 @@ pub fn build_frame_uniforms(
     fr.mode_params = [env_mode, 0, cluster_lights, flags];
     fr.shadow_params = [0.0, 0.0, 0.0, 0.0];
     fr.hdri_params = [1.0, 0.0, 0.0, 0.0];
+    fr.time_info = [time_sec, 0.0, 1.0, 1.0]; // [prevTime, dt, drsUvScaleX, drsUvScaleY]
     fr
+}
+
+/// Build animated/resized `FrameUniformsGpu` for any canonical `BenchScene` with optional horizontal camera orbit.
+pub fn build_scene_frame_uniforms(
+    scene: BenchScene,
+    width: u32,
+    height: u32,
+    time_sec: f32,
+    dt_sec: f32,
+    orbit_angle_rad: f32,
+) -> FrameUniformsGpu {
+    let orbit_eye = |base_eye: [f32; 3], target: [f32; 3], angle: f32| -> [f32; 3] {
+        if angle.abs() < 1e-6 {
+            return base_eye;
+        }
+        let dx = base_eye[0] - target[0];
+        let dz = base_eye[2] - target[2];
+        let (s, c) = angle.sin_cos();
+        [target[0] + dx * c + dz * s, base_eye[1], target[2] - dx * s + dz * c]
+    };
+
+    let mut frame = match scene {
+        BenchScene::Furnace => {
+            let flags = (1u32 << 23) | (2u32 << 24);
+            let target = [0.0, 0.0, 0.0];
+            let eye = orbit_eye([0.0, 0.0, 9.0], target, orbit_angle_rad);
+            let mut fr = build_frame_uniforms(
+                eye,
+                target,
+                width,
+                height,
+                40.0f32.to_radians(),
+                0.1,
+                200.0,
+                time_sec,
+                5,
+                0,
+                flags,
+            );
+            fr.sun_dir_power = [0.0, 1.0, 0.0, 0.0];
+            fr.sun_color_amb = [0.0, 0.0, 0.0, 1.0];
+            fr.sky_zenith = [0.5, 0.5, 0.5, 0.0];
+            fr.sky_horizon = [0.5, 0.5, 0.5, 0.0];
+            fr.studio_box2_col = [0.5, 0.5, 0.5, 0.0];
+            fr.hdri_params = [1.0, 0.0, 0.0, 2.0];
+            fr
+        }
+        BenchScene::Lights256 => {
+            let target = [0.0, 0.5, 0.0];
+            let eye = orbit_eye([0.0, 12.0, 18.0], target, orbit_angle_rad);
+            let mut fr = build_frame_uniforms(
+                eye,
+                target,
+                width,
+                height,
+                48.0f32.to_radians(),
+                0.2,
+                250.0,
+                time_sec,
+                3,
+                256,
+                0,
+            );
+            fr.sun_dir_power = [0.2, 0.4, 0.3, 0.25];
+            fr.sky_zenith = [0.02, 0.03, 0.06, 0.0];
+            fr.sky_horizon = [0.05, 0.07, 0.12, 0.0];
+            fr
+        }
+        BenchScene::Clod => {
+            let target = [0.0, 0.0, -40.0];
+            let eye = orbit_eye([0.0, 9.0, 16.0], target, orbit_angle_rad);
+            build_frame_uniforms(
+                eye,
+                target,
+                width,
+                height,
+                50.0f32.to_radians(),
+                0.2,
+                600.0,
+                time_sec,
+                0,
+                0,
+                0,
+            )
+        }
+        BenchScene::Anim36 => {
+            let target = [0.0, 1.2, 0.0];
+            let eye = orbit_eye([0.0, 6.5, 14.5], target, orbit_angle_rad);
+            build_frame_uniforms(
+                eye,
+                target,
+                width,
+                height,
+                46.0f32.to_radians(),
+                0.2,
+                250.0,
+                time_sec,
+                0,
+                0,
+                0,
+            )
+        }
+    };
+    frame.time_info = [(time_sec - dt_sec).max(0.0), dt_sec.max(0.0), 1.0, 1.0];
+    frame
 }
 
 // ============================================================================
@@ -606,6 +717,7 @@ pub fn pack_clod_vis_slab(
             1.0 / (height.max(1) as f32),
         ],
         cfg: [0, 0, 0, 0], // vizMode=0 (PBR), useOwnMat=0
+        pass2_base: [0, 0, 0, 0],
     };
 
     ClodVisSlabPayload {
@@ -645,7 +757,7 @@ pub fn measure_furnace_energy_diff(rgba: &[u8], width: u32, height: u32) -> f32 
 
 /// Build canonical benchmark scene data on CPU (zero GPU calls required).
 pub fn build_bench_scene_with_size(scene: BenchScene, width: u32, height: u32) -> BuiltSceneData {
-    assert_eq!(std::mem::size_of::<FrameUniformsGpu>(), FRAME_UNIFORM_BYTES);
+    assert_eq!(std::mem::size_of::<FrameUniformsGpu>(), FRAME_UNIFORM_GPU_BYTES);
     assert_eq!(std::mem::size_of::<MaterialGpu>(), MATERIAL_GPU_BYTES);
     assert_eq!(std::mem::size_of::<RenderInstanceGpu>(), 64);
     assert_eq!(std::mem::size_of::<LightGpu>(), 64);
@@ -656,26 +768,7 @@ pub fn build_bench_scene_with_size(scene: BenchScene, width: u32, height: u32) -
             // White-furnace PBR energy conservation (matching C-01 `hdri_white_furnace`):
             // Uniform [0.5, 0.5, 0.5] Rgba16Float HDRI (`hdri_params = [1, 0, 0, 2]` -> both sky & PBR IBL sample 0.5 linear!),
             // tonemap=2 (exact linear-to-sRGB via Rgba8UnormSrgb, zero dither), sun=0, vignette=0 -> sphere luminance matches bg <= 1.0!
-            let flags = (1u32 << 23) | (2u32 << 24);
-            let mut frame = build_frame_uniforms(
-                [0.0, 0.0, 9.0],
-                [0.0, 0.0, 0.0],
-                width,
-                height,
-                40.0f32.to_radians(),
-                0.1,
-                200.0,
-                0.0,
-                5,
-                0,
-                flags,
-            );
-            frame.sun_dir_power = [0.0, 1.0, 0.0, 0.0];
-            frame.sun_color_amb = [0.0, 0.0, 0.0, 1.0];
-            frame.sky_zenith = [0.5, 0.5, 0.5, 0.0];
-            frame.sky_horizon = [0.5, 0.5, 0.5, 0.0];
-            frame.studio_box2_col = [0.5, 0.5, 0.5, 0.0];
-            frame.hdri_params = [1.0, 0.0, 0.0, 2.0];
+            let frame = build_scene_frame_uniforms(BenchScene::Furnace, width, height, 0.0, 0.0, 0.0);
 
             let (vertices, indices) = make_uv_sphere(0.42, 32, 24);
             let mut materials = Vec::new();
@@ -718,22 +811,7 @@ pub fn build_bench_scene_with_size(scene: BenchScene, width: u32, height: u32) -
         }
         BenchScene::Lights256 => {
             // 256 active colored point lights clustered into 16x9x32 grid via CLUSTER_LIGHTS_WGSL
-            let mut frame = build_frame_uniforms(
-                [0.0, 12.0, 18.0],
-                [0.0, 0.5, 0.0],
-                width,
-                height,
-                48.0f32.to_radians(),
-                0.2,
-                250.0,
-                0.0,
-                3, // night sky so 256 colored point lights pop cleanly
-                256,
-                0,
-            );
-            frame.sun_dir_power = [0.2, 0.4, 0.3, 0.25];
-            frame.sky_zenith = [0.02, 0.03, 0.06, 0.0];
-            frame.sky_horizon = [0.05, 0.07, 0.12, 0.0];
+            let frame = build_scene_frame_uniforms(BenchScene::Lights256, width, height, 0.0, 0.0, 0.0);
 
             let (vertices, indices) = make_uv_sphere(0.35, 16, 12);
             let materials = vec![make_pbr_material([0.75, 0.78, 0.82], 0.35, 0.25)];
@@ -778,19 +856,7 @@ pub fn build_bench_scene_with_size(scene: BenchScene, width: u32, height: u32) -
         }
         BenchScene::Clod => {
             // High-density 32,768-triangle sphere mesh instanced 56x56 = 3,136x => 102.76M virtual triangles!
-            let frame = build_frame_uniforms(
-                [0.0, 9.0, 16.0],
-                [0.0, 0.0, -40.0],
-                width,
-                height,
-                50.0f32.to_radians(),
-                0.2,
-                600.0,
-                0.0,
-                0,
-                0,
-                0,
-            );
+            let frame = build_scene_frame_uniforms(BenchScene::Clod, width, height, 0.0, 0.0, 0.0);
             let (vertices, indices) = make_uv_sphere(1.8, 128, 128);
             let materials = vec![make_pbr_material([0.62, 0.66, 0.72], 0.42, 0.15)];
             let instances = vec![make_instance_translate(0.0, 0.0, 0.0, 0, 1)];
@@ -844,19 +910,7 @@ pub fn build_bench_scene_with_size(scene: BenchScene, width: u32, height: u32) -
             const TOTAL_JOINTS: usize = CHARS * BONES;
             const CRATE_COUNT: usize = 16;
 
-            let frame = build_frame_uniforms(
-                [0.0, 6.5, 14.5],
-                [0.0, 1.2, 0.0],
-                width,
-                height,
-                46.0f32.to_radians(),
-                0.2,
-                250.0,
-                0.0,
-                0,
-                0,
-                0,
-            );
+            let frame = build_scene_frame_uniforms(BenchScene::Anim36, width, height, 0.0, 0.0, 0.0);
             let (vertices, indices) = make_uv_sphere(0.32, 16, 12);
             let skinned_vertices: Vec<VertexInSkinned> = vertices
                 .iter()

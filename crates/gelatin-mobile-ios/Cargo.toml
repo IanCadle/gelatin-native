@@ -14,3 +14,5 @@ gelatin-wgpu-host.workspace = true
 gelatin-anim.workspace = true
 gelatin-xform.workspace = true
 wgpu.workspace = true
+pollster.workspace = true
+bytemuck.workspace = true

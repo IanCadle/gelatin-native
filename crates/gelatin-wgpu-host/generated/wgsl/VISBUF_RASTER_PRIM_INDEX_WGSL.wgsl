@@ -10,6 +10,7 @@ struct VisUniforms {
   dynOff: vec4u,    // x=instWordOff, y=prevInstWordOff, z=infoWordOff, w=matWordOff
   screen: vec4f,    // x=width, y=height, z=1/width, w=1/height
   cfg: vec4u,       // x=vizMode, y=useOwnMat, z=hasOwnTex, w=targetMatId
+  pass2Base: vec4u, // x=clusterBaseOffset (0 for Pass 1, pass1Count for Pass 2)
 };
 
 @group(0)@binding(0) var<uniform> u_frame: FrameUniforms;
@@ -83,7 +84,8 @@ struct VisPrimOut {
 
 @vertex fn vs_visbuf_prim(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VisPrimOut {
   var o: VisPrimOut;
-  let pair = visList[ii];
+  let slot = u_vis.pass2Base.x + ii;
+  let pair = visList[slot];
   let instW = u_vis.dynOff.x + pair.x * 24u;
   let descW = u_vis.geomOff.w + pair.y * 20u;
   let packedCnt = geomSlab[descW + 16u];
@@ -106,7 +108,7 @@ struct VisPrimOut {
   let qb = readAssetQuantBounds(u_vis.dynOff.z, aIdx);
   let wp = readMat4x3Pos(instW, readQuantPos(u_vis.geomOff.x, gv, qb.xyz, qb.w));
   o.clip = u_frame.viewProj * vec4f(wp, 1.0);
-  o.clusterSlot = ii + 1u;
+  o.clusterSlot = slot + 1u;
   return o;
 }
 

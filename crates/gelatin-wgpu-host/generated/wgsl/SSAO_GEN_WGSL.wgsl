@@ -1,7 +1,7 @@
-override G4_STUDIO:bool=true;override G4_SKY:bool=true;override G4_BOXES:bool=true;override G4_HDRI:bool=true;override G4_CLOUDS:bool=true;override G4_FOG:bool=true;override G4_SHADOW:bool=true;override G4_LAMPS:bool=true;override G4_MANY_LAMPS:bool=true;override G4_LAMP_SHADOWS:bool=true;override G4_VIEWS:bool=true;override G4_ANISO:bool=true;override G4_COAT:bool=true;override G4_SSS:bool=true;override G4_PICTURES:bool=true;override G4_TRIPLANAR:bool=true;override G4_KHR_EXT:bool=true;
+override G4_STUDIO:bool=true;override G4_SKY:bool=true;override G4_BOXES:bool=true;override G4_HDRI:bool=true;override G4_CLOUDS:bool=true;override G4_FOG:bool=true;override G4_SHADOW:bool=true;override G4_LAMPS:bool=true;override G4_MANY_LAMPS:bool=true;override G4_LAMP_SHADOWS:bool=true;override G4_VIEWS:bool=true;override G4_ANISO:bool=true;override G4_COAT:bool=true;override G4_SSS:bool=true;override G4_PICTURES:bool=true;override G4_TRIPLANAR:bool=true;override G4_KHR_EXT:bool=true;override G4_DDGI:bool=false;
 const PI:f32=3.14159265;const INV_PI:f32=0.31830989;const TWO_PI:f32=6.28318531;
 struct PointLightGpu{posRange:vec4f,colorPower:vec4f,dirCos:vec4f,spotExtra:vec4f};
-struct FrameUniforms{viewProj:mat4x4f,invViewProj:mat4x4f,shadowViewProj:mat4x4f,camPosTime:vec4f,camRightNear:vec4f,camUpFar:vec4f,camFwdFov:vec4f,viewport:vec4f,sunDirPower:vec4f,sunColorAmb:vec4f,skyZenith:vec4f,skyHorizon:vec4f,groundFog:vec4f,waterWind:vec4f,renderParams:vec4f,modeParams:vec4u,studioBox0Pos:vec4f,studioBox0Col:vec4f,studioBox1Pos:vec4f,studioBox1Col:vec4f,studioBox2Pos:vec4f,studioBox2Col:vec4f,shadowParams:vec4f,lights:array<PointLightGpu,8>,shadowViewProj0:mat4x4f,shadowViewProj1:mat4x4f,shadowCascade:vec4f,ssaoParams:vec4f,prevViewProj:mat4x4f,hdriParams:vec4f,postParams:vec4f};
+struct FrameUniforms{viewProj:mat4x4f,invViewProj:mat4x4f,shadowViewProj:mat4x4f,camPosTime:vec4f,camRightNear:vec4f,camUpFar:vec4f,camFwdFov:vec4f,viewport:vec4f,sunDirPower:vec4f,sunColorAmb:vec4f,skyZenith:vec4f,skyHorizon:vec4f,groundFog:vec4f,waterWind:vec4f,renderParams:vec4f,modeParams:vec4u,studioBox0Pos:vec4f,studioBox0Col:vec4f,studioBox1Pos:vec4f,studioBox1Col:vec4f,studioBox2Pos:vec4f,studioBox2Col:vec4f,shadowParams:vec4f,lights:array<PointLightGpu,8>,shadowViewProj0:mat4x4f,shadowViewProj1:mat4x4f,shadowCascade:vec4f,ssaoParams:vec4f,prevViewProj:mat4x4f,hdriParams:vec4f,postParams:vec4f,timeInfo:vec4f};
 fn safeNormalize(v:vec3f,fb:vec3f)->vec3f{let d=dot(v,v);return select(fb,v*inverseSqrt(d),d>1e-30);}
 struct RenderInstanceGpu{m0:vec4f,m1:vec4f,m2:vec4f,ids:vec4u};
 struct MaterialGpu{baseColorRough:vec4f,metalClearcoat:vec4f,emissiveStrength:vec4f,texMapping:vec4f,wearCavity:vec4f,wearColorAniso:vec4f,anisoParams:vec4f,optics:vec4f,absorptionSss:vec4f,windFlags:vec4f};
@@ -13,7 +13,7 @@ fn xTan(i:RenderInstanceGpu,t:vec4f)->vec4f{let w=vec3f(dot(i.m0.xyz,t.xyz),dot(
 fn wSway(p:vec3f,wf:f32,am:f32,fq:f32,sd:f32,f:FrameUniforms)->vec3f{let w=wf*am;if(w<=1e-5){return p;}let t=f.camPosTime.w*max(fq,0.4)*(0.65+0.055*f.waterWind.y);let d=safeNormalize(vec3f(f.waterWind.z,0.0,f.waterWind.w),vec3f(0.85,0.0,0.52));let pr=vec3f(-d.z,0.0,d.x);let sp=dot(p.xz,d.xz)*0.22+sd*TWO_PI;let g=sin(t*1.15+sp)*0.65+sin(t*2.45+sp*1.9+p.y*0.5)*0.35;let fl=sin(t*5.7+p.x*2.3+p.z*1.7+sd*13.0)*0.18;let m=clamp(f.waterWind.y*0.11,0.15,2.5);let dp=(d*(g+0.22)+pr*fl)*(w*m);return p+vec3f(dp.x,-abs(g)*w*0.12*m,dp.z);}
 fn qRot(q:vec4f,v:vec3f)->vec3f{let t=2.0*cross(q.xyz,v);return v+q.w*t+cross(q.xyz,t);}
 fn uScQ(r:CompactScatterRecord)->vec4f{let a=unpack2x16snorm(r.packed.x);let b=unpack2x16snorm(r.packed.y);let q=vec4f(a,b);let l=dot(q,q);return select(vec4f(0.0,0.0,0.0,1.0),q*inverseSqrt(l),l>1e-8);}
-fn scWp(r:CompactScatterRecord,q:vec4f,p:vec3f,az:f32,m:MaterialGpu,f:FrameUniforms)->vec3f{let sd=f32(r.packed.w&65535u)/65535.0;let bd=f32(r.packed.w>>16u)/65535.0;let wp=r.posScale.xyz+qRot(q,p*r.posScale.w);return wSway(wp,max(az,bd*clamp(p.y*0.25,0.0,1.0)),max(m.windFlags.x,0.14*bd),m.windFlags.y,sd,f);}
+fn scWp(r:CompactScatterRecord,q:vec4f,p:vec3f,az:f32,m:MaterialGpu,f:FrameUniforms)->vec3f{let sd=f32(r.packed.w&65535u)/65535.0;let bd=select(f32(r.packed.w>>16u)*(1.0/32767.0),0.0,(r.packed.w&0x80000000u)!=0u);let wp=r.posScale.xyz+qRot(q,p*r.posScale.w);return wSway(wp,max(az,bd*clamp(p.y*0.25,0.0,1.0)),max(m.windFlags.x,0.14*bd),m.windFlags.y,sd,f);}
 fn rzLin(d:f32,n:f32,fa:f32)->f32{return(fa*n)/max(n+d*(fa-n),1e-6);}
 fn recN(xy:vec2f)->vec3f{let n=xy*2.0-1.0;return vec3f(n,sqrt(max(1.0-dot(n,n),0.0025)));}
 fn pidC(id:u32)->vec3f{if(id==0u){return vec3f(0.04,0.05,0.07);}let s=(id*2654435761u+17u)*747796405u+2891336453u;let w=((s>>((s>>28u)+4u))^s)*277803737u;let h=(w>>22u)^w;return 0.18+0.82*vec3f(f32(h&255u),f32((h>>8u)&255u),f32((h>>16u)&255u))/255.0;}
@@ -82,7 +82,7 @@ fn pbrNeutral(ci:vec3f)->vec3f{var c=max(ci,vec3f(0.0));let x=min(c.r,min(c.g,c.
 fn tonemap(c:vec3f,tm:u32,fc:vec2f)->vec3f{if(tm==2u){return max(c,vec3f(0.0));}var m:vec3f;if(tm==1u){m=pbrNeutral(c);}else{m=agx(c);}return clamp(m+vec3f(triDither(fc)),vec3f(0.0),vec3f(1.0));}
 fn directTm(c:vec3f,fc:vec2f,iv:vec2f,ex:f32,vg:f32,tm:u32)->vec3f{let v=fc*iv*2.0-1.0;return tonemap(c*max(ex,0.05)*clamp(1.0-dot(v,v)*vg,0.72,1.0),tm,fc);}@group(0)@binding(0)var<uniform>u_frame:FrameUniforms;@group(0)@binding(1)var dT:texture_depth_2d;@group(0)@binding(2)var cT:texture_2d<f32>;@group(0)@binding(3)var sL:sampler;struct PostOut{@builtin(position)clip:vec4f,@location(0)uv:vec2f};@vertex fn vs_post(@builtin(vertex_index)v:u32)->PostOut{let p=vec2f(f32((v<<1u)&2u),f32(v&2u))*2.0-1.0;return PostOut(vec4f(p,0.0,1.0),vec2f(p.x*0.5+0.5,0.5-p.y*0.5));}
 fn vpZ(uv:vec2f,lz:f32)->vec3f{let nd=vec2f(uv.x*2.0-1.0,1.0-uv.y*2.0);return(u_frame.camFwdFov.xyz+nd.x*u_frame.camRightNear.xyz+nd.y*u_frame.camUpFar.xyz)*lz;}
-@fragment fn fs_ssao_gen(i:PostOut)->@location(0)vec4f{let vp=u_frame.viewport.xy;let mx=vec2i(vp)-vec2i(1);let fp=clamp(vec2i(i.uv*vp),vec2i(0),mx);let d0=textureLoad(dT,fp,0);if(d0<=1e-6){return vec4f(0.0,0.0,0.0,1.0);}
+fn evalSsao(i:PostOut,gi:bool)->vec4f{let vp=u_frame.viewport.xy;let mx=vec2i(vp)-vec2i(1);let fp=clamp(vec2i(i.uv*vp),vec2i(0),mx);let d0=textureLoad(dT,fp,0);if(d0<=1e-6){return vec4f(0.0,0.0,0.0,1.0);}
 let iv=u_frame.viewport.zw;let np=u_frame.camRightNear.w;let fpl=u_frame.camUpFar.w;let u0=(vec2f(fp)+0.5)*iv;let lz=rzLin(d0,np,fpl);let p0=vpZ(u0,lz);
 let dL=textureLoad(dT,max(fp-vec2i(1,0),vec2i(0)),0);let dR=textureLoad(dT,min(fp+vec2i(1,0),mx),0);let dU=textureLoad(dT,max(fp-vec2i(0,1),vec2i(0)),0);let dD=textureLoad(dT,min(fp+vec2i(0,1),mx),0);
 let zL=select(fpl,rzLin(dL,np,fpl),dL>1e-6);let zR=select(fpl,rzLin(dR,np,fpl),dR>1e-6);let zU=select(fpl,rzLin(dU,np,fpl),dU>1e-6);let zD=select(fpl,rzLin(dD,np,fpl),dD>1e-6);
@@ -92,9 +92,9 @@ var N=safeNormalize(cross(dy,dx),-u_frame.camFwdFov.xyz);if(dot(N,-p0)<0.0){N=-N
 let wr=clamp(max(u_frame.ssaoParams.w,0.045)*clamp(lz*0.85,0.4,12.0),0.08,0.75);let invWr=1.0/max(wr,1e-4);
 let sr=clamp((wr/max(lz,1e-4))*(vp.y*0.5/max(length(u_frame.camUpFar.xyz),0.1)),4.0,28.0);
 let ig=fract(52.982919*fract(dot(i.clip.xy,vec2f(0.06711056,0.00583715))));
-let ig2=fract(ig*17.31+0.37);let gi=u_frame.ssaoParams.z>0.001;
+let ig2=fract(ig*17.31+0.37);let dSc=max(u_frame.timeInfo.zw,vec2f(0.5));
 var occ=0.0;var bs=vec3f(0.0);
-// Fast 2-slice x 2-dir x 3-step XeGTAO/SSILVB (12 depth + 4 max-horizon color fetches vs 64 prior -> ~4x faster P-08 GPU!).
+// Fast 2-slice x 2-dir x 3-step XeGTAO/SSILVB (12 depth + 4 max-horizon color fetches when GI enabled; 0 color fetches in r8unorm AO mode!).
 for(var sl=0u;sl<2u;sl++){
   let ag=(f32(sl)+ig)*(PI*0.5);let dir=vec2f(cos(ag),sin(ag));
   for(var sd=0u;sd<2u;sd++){
@@ -114,8 +114,10 @@ for(var sl=0u;sl<2u;sl++){
       }
     }
     occ+=mxH;
-    if(gi&&bBa>1e-4){let rc=max(textureSampleLevel(cT,sL,bSu,0.0).rgb,vec3f(0.0));bs+=rc/(1.0+dot(rc,vec3f(0.2126,0.7152,0.0722))*1.15)*bBa;}
+    if(gi&&bBa>1e-4){let rc=max(textureSampleLevel(cT,sL,bSu*dSc,0.0).rgb,vec3f(0.0));bs+=rc/(1.0+dot(rc,vec3f(0.2126,0.7152,0.0722))*1.15)*bBa;}
   }
 }
 let ao=clamp(1.0-occ*(1.95/4.0),0.08,1.0);
 return vec4f(bs*(0.42/4.0),ao);}
+@fragment fn fs_ssao_gen(i:PostOut)->@location(0)vec4f{return evalSsao(i,u_frame.ssaoParams.z>0.001);}
+@fragment fn fs_ssao_gen_r8(i:PostOut)->@location(0)f32{return evalSsao(i,false).a;}

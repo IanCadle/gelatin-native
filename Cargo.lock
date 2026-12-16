@@ -664,9 +664,11 @@ dependencies = [
 name = "gelatin-mobile-ios"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "gelatin-anim",
  "gelatin-wgpu-host",
  "gelatin-xform",
+ "pollster",
  "wgpu",
 ]
 

@@ -25,7 +25,18 @@ void gelatin_ios_attach_metal_layer(
     float scale_factor
 );
 
+void gelatin_ios_resize(
+    GelatinIosEngine* engine,
+    uint32_t width,
+    uint32_t height,
+    float scale_factor
+);
+
 uint64_t gelatin_ios_step_frame(GelatinIosEngine* engine, float dt_sec);
+
+uint32_t gelatin_ios_validation_errors(const GelatinIosEngine* engine);
+
+uint64_t gelatin_ios_rendered_frames(const GelatinIosEngine* engine);
 
 int32_t gelatin_ios_eval_js_jsc(GelatinIosEngine* engine, const char* utf8_cstr);
 

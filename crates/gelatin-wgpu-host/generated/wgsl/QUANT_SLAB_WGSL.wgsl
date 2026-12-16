@@ -4,6 +4,7 @@ struct VisUniforms {
   dynOff: vec4u,    // x=instWordOff, y=prevInstWordOff, z=infoWordOff, w=matWordOff
   screen: vec4f,    // x=width, y=height, z=1/width, w=1/height
   cfg: vec4u,       // x=vizMode, y=useOwnMat, z=hasOwnTex, w=targetMatId
+  pass2Base: vec4u, // x=clusterBaseOffset (0 for Pass 1, pass1Count for Pass 2)
 };
 
 fn qOctDecode(packed: u32) -> vec3f {

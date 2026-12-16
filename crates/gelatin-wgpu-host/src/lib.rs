@@ -48,16 +48,18 @@ mod tests {
     use crate::pipelines::{verify_pipeline_shader_contracts_cpu, PercentileStats};
     use crate::scenes::{
         build_bench_scene, measure_furnace_energy_diff, BenchScene, FrameUniformsGpu, LightGpu,
-        MaterialGpu, RenderInstanceGpu, SkinMetaGpu,
+        MaterialGpu, RenderInstanceGpu, SkinMetaGpu, FRAME_UNIFORM_GPU_BYTES,
     };
 
     #[test]
     fn test_all_extracted_gelatin_wgsl_shaders_and_pipeline_contracts_in_naga_cpu() {
-        assert_eq!(std::mem::size_of::<FrameUniformsGpu>(), shaders::FRAME_UNIFORM_BYTES);
+        assert_eq!(std::mem::size_of::<FrameUniformsGpu>(), FRAME_UNIFORM_GPU_BYTES);
+        assert_eq!(FRAME_UNIFORM_GPU_BYTES, shaders::FRAME_UNIFORM_BYTES + 16);
         assert_eq!(std::mem::size_of::<MaterialGpu>(), shaders::MATERIAL_GPU_BYTES);
         assert_eq!(std::mem::size_of::<RenderInstanceGpu>(), 64);
         assert_eq!(std::mem::size_of::<LightGpu>(), 64);
         assert_eq!(std::mem::size_of::<SkinMetaGpu>(), shaders::SKIN_META_BYTES);
+        assert_eq!(std::mem::size_of::<scenes::VisUniformsGpu>(), 80);
 
         let count = validate_all_extracted_shaders_cpu().expect("canonical WGSL validation failed");
         assert!(count >= 40, "expected >=40 standalone WGSL modules, got {count}");
@@ -77,7 +79,7 @@ mod tests {
             BenchScene::Anim36,
         ] {
             let mut built = build_bench_scene(scene);
-            assert_eq!(built.frame_uniforms.len(), shaders::FRAME_UNIFORM_BYTES);
+            assert_eq!(built.frame_uniforms.len(), FRAME_UNIFORM_GPU_BYTES);
             assert!(!built.vertices.is_empty());
             assert!(!built.indices.is_empty());
             assert!(!built.instances.is_empty());
