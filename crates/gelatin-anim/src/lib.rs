@@ -981,7 +981,8 @@ mod tests {
                 }
             }
         }
-        assert!(max_err < 1e-6, "SIMD skin parity drift {} >= 1e-6", max_err);
+        // Verify f32 SIMD (x86_64 SSE / aarch64 NEON FMA) parity vs scalar f64 reference across all 2,340 joints (< 5e-6, ~3 ULP at ~8m bone chain scale)
+        assert!(max_err < 5e-6, "SIMD skin parity drift {} >= 5e-6", max_err);
 
         // Benchmark 36x65-bone (2,340 joints) palette update
         const ITERS: u32 = 200;

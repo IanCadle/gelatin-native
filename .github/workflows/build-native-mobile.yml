@@ -38,7 +38,7 @@ jobs:
         run: cargo test -p gelatin-anim -p gelatin-wgpu-host -p gelatin-mobile-android -- --nocapture
 
       - name: Install cargo-ndk
-        uses: taiki-e/install-action@cargo-ndk
+        run: cargo install cargo-ndk --locked
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
