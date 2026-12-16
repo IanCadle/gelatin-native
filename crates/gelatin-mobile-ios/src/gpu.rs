@@ -170,7 +170,12 @@ impl IosGpuBackend {
         let caps = surface.get_capabilities(&adapter);
         let format = if caps.formats.contains(&wgpu::TextureFormat::Bgra8UnormSrgb) {
             wgpu::TextureFormat::Bgra8UnormSrgb
-        } else if let Some(&srgb) = caps.formats.iter().find(|f| f.is_srgb()) {
+        } else if let Some(&srgb) = caps.formats.iter().find(|f| {
+            matches!(
+                f,
+                wgpu::TextureFormat::Bgra8UnormSrgb | wgpu::TextureFormat::Rgba8UnormSrgb
+            )
+        }) {
             srgb
         } else {
             caps.formats
@@ -187,6 +192,7 @@ impl IosGpuBackend {
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
+            color_space: wgpu::SurfaceColorSpace::Auto,
             width: w,
             height: h,
             present_mode: wgpu::PresentMode::Fifo,
