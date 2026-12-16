@@ -54,7 +54,7 @@ mod tests {
     #[test]
     fn test_all_extracted_gelatin_wgsl_shaders_and_pipeline_contracts_in_naga_cpu() {
         assert_eq!(std::mem::size_of::<FrameUniformsGpu>(), FRAME_UNIFORM_GPU_BYTES);
-        assert_eq!(FRAME_UNIFORM_GPU_BYTES, shaders::FRAME_UNIFORM_BYTES + 16);
+        assert_eq!(FRAME_UNIFORM_GPU_BYTES, shaders::FRAME_UNIFORM_BYTES + 128);
         assert_eq!(std::mem::size_of::<MaterialGpu>(), shaders::MATERIAL_GPU_BYTES);
         assert_eq!(std::mem::size_of::<RenderInstanceGpu>(), 64);
         assert_eq!(std::mem::size_of::<LightGpu>(), 64);
@@ -62,11 +62,11 @@ mod tests {
         assert_eq!(std::mem::size_of::<scenes::VisUniformsGpu>(), 80);
 
         let count = validate_all_extracted_shaders_cpu().expect("canonical WGSL validation failed");
-        assert!(count >= 40, "expected >=40 standalone WGSL modules, got {count}");
+        assert!(count >= 49, "expected >=49 standalone WGSL modules, got {count}");
         let verified = verify_pipeline_shader_contracts_cpu().expect("pipeline shader contract mismatch");
-        assert_eq!(verified, 7);
+        assert_eq!(verified, 11);
         eprintln!(
-            "[gelatin-wgpu-host] Validated {count}/{count} canonical Gelatin WGSL shaders + {verified}/7 pipeline contracts via naga 31.0.1 (CPU-only)"
+            "[gelatin-wgpu-host] Validated {count}/{count} canonical Gelatin WGSL shaders + {verified}/11 pipeline contracts via naga 31.0.1 (CPU-only)"
         );
     }
 

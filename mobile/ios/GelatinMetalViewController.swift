@@ -2,6 +2,22 @@ import UIKit
 import QuartzCore
 import JavaScriptCore
 
+@main
+final class GelatinAppDelegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        let win = UIWindow(frame: UIScreen.main.bounds)
+        win.rootViewController = GelatinMetalViewController()
+        win.makeKeyAndVisible()
+        window = win
+        return true
+    }
+}
+
 final class GelatinMetalView: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
     var metalLayer: CAMetalLayer { layer as! CAMetalLayer }

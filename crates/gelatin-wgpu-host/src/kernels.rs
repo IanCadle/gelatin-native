@@ -15,14 +15,14 @@ pub use gelatin_xform::{compose_trs_into, mul_mat4_into, update_hierarchy_slice}
 
 #[cfg(windows)]
 mod dl {
-    use std::ffi::c_void;
+    use std::ffi::{c_char, c_void};
     use std::os::windows::ffi::OsStrExt;
     use std::path::Path;
 
     #[link(name = "kernel32")]
     extern "system" {
         fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
-        fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const i8) -> *const c_void;
+        fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const c_char) -> *const c_void;
         fn FreeLibrary(h_lib_module: *mut c_void) -> i32;
     }
 
@@ -58,15 +58,15 @@ mod dl {
 
 #[cfg(unix)]
 mod dl {
-    use std::ffi::{c_void, CString};
+    use std::ffi::{c_char, c_void, CString};
     use std::os::unix::ffi::OsStrExt;
     use std::path::Path;
 
     const RTLD_NOW: i32 = 2;
 
     extern "C" {
-        fn dlopen(filename: *const i8, flag: i32) -> *mut c_void;
-        fn dlsym(handle: *mut c_void, symbol: *const i8) -> *const c_void;
+        fn dlopen(filename: *const c_char, flag: i32) -> *mut c_void;
+        fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *const c_void;
         fn dlclose(handle: *mut c_void) -> i32;
     }
 

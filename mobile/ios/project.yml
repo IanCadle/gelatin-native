@@ -9,10 +9,21 @@ targets:
     platform: iOS
     sources:
       - GelatinMetalViewController.swift
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Gelatin Native Metal
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationPortrait
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.gelatin.nativebench
         SWIFT_OBJC_BRIDGING_HEADER: GelatinIosBridge.h
+        SWIFT_VERSION: "5.0"
         LIBRARY_SEARCH_PATHS:
           - "$(SRCROOT)/../../target/aarch64-apple-ios/release"
         OTHER_LDFLAGS:
@@ -25,6 +36,14 @@ targets:
           - "JavaScriptCore"
           - "-framework"
           - "UIKit"
+          - "-framework"
+          - "Foundation"
+          - "-framework"
+          - "CoreGraphics"
+          - "-framework"
+          - "CoreFoundation"
+          - "-framework"
+          - "IOSurface"
         CODE_SIGN_STYLE: Manual
         ARCHS: arm64
         ONLY_ACTIVE_ARCH: NO

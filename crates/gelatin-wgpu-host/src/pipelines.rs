@@ -16,8 +16,8 @@ use crate::scenes::{
 };
 use crate::shaders::{
     CLUSTER_COUNT, CLUSTER_LIGHTS_WGSL, CLUSTER_MAX_LIGHTS, COMPOSITE_AGX_WGSL,
-    PBR_DIRECT_MESH_WGSL, PBR_MESH_SKINNED_WGSL, SKY_WGSL, VISBUF_RASTER_WGSL,
-    VISBUF_RESOLVE_DIRECT_SKY_WGSL,
+    MOTION_VECTORS_WGSL, PBR_DIRECT_MESH_WGSL, PBR_MESH_SKINNED_WGSL, PRE_SKIN_CSR_WGSL,
+    PRE_SKIN_WGSL, SKY_WGSL, SSSS_BLUR_WGSL, VISBUF_RASTER_WGSL, VISBUF_RESOLVE_DIRECT_SKY_WGSL,
 };
 
 /// Exact frame-timing percentiles (`median`, `p95`, `p99`, `mean`).
@@ -1080,12 +1080,36 @@ pub fn verify_pipeline_shader_contracts_cpu() -> Result<usize, String> {
             &["vs_post", "fs_composite"],
             &[(0, 0), (0, 1), (0, 7), (0, 9), (0, 10)],
         ),
+        (
+            "PRE_SKIN_WGSL",
+            PRE_SKIN_WGSL,
+            &["cs_pre_skin"],
+            &[(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6)],
+        ),
+        (
+            "PRE_SKIN_CSR_WGSL",
+            PRE_SKIN_CSR_WGSL,
+            &["cs_pre_skin_csr"],
+            &[(0, 0), (0, 1), (0, 2), (0, 3), (0, 4), (0, 5), (0, 6), (0, 7)],
+        ),
+        (
+            "MOTION_VECTORS_WGSL",
+            MOTION_VECTORS_WGSL,
+            &["vs_motion_rigid", "vs_motion_dynamic", "fs_motion_vec"],
+            &[(0, 0), (0, 1), (1, 0), (1, 1), (1, 2)],
+        ),
+        (
+            "SSSS_BLUR_WGSL",
+            SSSS_BLUR_WGSL,
+            &["vs_ssss", "fs_ssss_blur_h", "fs_ssss_blur_v_comp"],
+            &[(0, 0), (0, 1), (0, 2), (0, 3), (0, 4)],
+        ),
     ];
 
     for &(label, src, req_entries, req_bindings) in contracts {
         let module = naga::front::wgsl::parse_str(src)
             .map_err(|e| format!("{label} parse error: {}", e.emit_to_string(src)))?;
-        // Verify WGSL `struct FrameUniforms` fits inside Rust `FrameUniformsGpu` (`1280..=1296 B`, zero UBO underflow!)
+        // Verify WGSL `struct FrameUniforms` fits inside Rust `FrameUniformsGpu` (`1280..=1408 B`, zero UBO underflow!)
         if let Some((_, ty)) = module.types.iter().find(|(_, t)| t.name.as_deref() == Some("FrameUniforms")) {
             if let naga::TypeInner::Struct { span, .. } = ty.inner {
                 let rust_size = std::mem::size_of::<crate::scenes::FrameUniformsGpu>() as u32;

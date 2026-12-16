@@ -1,9 +1,8 @@
 enable primitive_index;
-
+const PI:f32=3.14159265;const INV_PI:f32=0.31830989;const TWO_PI:f32=6.28318531;
 struct PointLightGpu{posRange:vec4f,colorPower:vec4f,dirCos:vec4f,spotExtra:vec4f};
-struct FrameUniforms{viewProj:mat4x4f,invViewProj:mat4x4f,shadowViewProj:mat4x4f,camPosTime:vec4f,camRightNear:vec4f,camUpFar:vec4f,camFwdFov:vec4f,viewport:vec4f,sunDirPower:vec4f,sunColorAmb:vec4f,skyZenith:vec4f,skyHorizon:vec4f,groundFog:vec4f,waterWind:vec4f,renderParams:vec4f,modeParams:vec4u,studioBox0Pos:vec4f,studioBox0Col:vec4f,studioBox1Pos:vec4f,studioBox1Col:vec4f,studioBox2Pos:vec4f,studioBox2Col:vec4f,shadowParams:vec4f,lights:array<PointLightGpu,8>,shadowViewProj0:mat4x4f,shadowViewProj1:mat4x4f,shadowCascade:vec4f,ssaoParams:vec4f,prevViewProj:mat4x4f,hdriParams:vec4f,postParams:vec4f};
+struct FrameUniforms{viewProj:mat4x4f,invViewProj:mat4x4f,shadowViewProj:mat4x4f,camPosTime:vec4f,camRightNear:vec4f,camUpFar:vec4f,camFwdFov:vec4f,viewport:vec4f,sunDirPower:vec4f,sunColorAmb:vec4f,skyZenith:vec4f,skyHorizon:vec4f,groundFog:vec4f,waterWind:vec4f,renderParams:vec4f,modeParams:vec4u,studioBox0Pos:vec4f,studioBox0Col:vec4f,studioBox1Pos:vec4f,studioBox1Col:vec4f,studioBox2Pos:vec4f,studioBox2Col:vec4f,shadowParams:vec4f,lights:array<PointLightGpu,8>,shadowViewProj0:mat4x4f,shadowViewProj1:mat4x4f,shadowCascade:vec4f,ssaoParams:vec4f,prevViewProj:mat4x4f,hdriParams:vec4f,postParams:vec4f,timeInfo:vec4f,clipMeta:vec4u,clipPlanes:array<vec4f,6>};
 fn safeNormalize(v:vec3f,fb:vec3f)->vec3f{let d=dot(v,v);return select(fb,v*inverseSqrt(d),d>1e-30);}
-
 
 struct VisUniforms {
   geomOff: vec4u,   // x=qVertWordOff, y=mVertWordOff, z=mTriWordOff, w=descWordOff
@@ -76,42 +75,24 @@ fn readAssetQuantBounds(infoOff: u32, aIdx: u32) -> vec4f {
   return vec4f(bitcast<f32>(dynSlab[bo]), bitcast<f32>(dynSlab[bo + 1u]), bitcast<f32>(dynSlab[bo + 2u]), bitcast<f32>(dynSlab[bo + 3u]));
 }
 
-
-struct VisPrimOut {
-  @builtin(position) clip: vec4f,
-  @location(0) @interpolate(flat) clusterSlot: u32,
-};
-
+struct VisPrimOut { @builtin(position) clip: vec4f, @location(0) @interpolate(flat) id: u32 };
 @vertex fn vs_visbuf_prim(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VisPrimOut {
   var o: VisPrimOut;
   let slot = u_vis.pass2Base.x + ii;
   let pair = visList[slot];
   let instW = u_vis.dynOff.x + pair.x * 24u;
   let descW = u_vis.geomOff.w + pair.y * 20u;
-  let packedCnt = geomSlab[descW + 16u];
-  let triCnt = (packedCnt >> 8u) & 0xffu;
+  let triCnt = (geomSlab[descW + 16u] >> 8u) & 0xffu;
   let triId = vi / 3u;
-  if (triId >= triCnt) {
-    o.clip = vec4f(0.0, 0.0, 2.0, 1.0);
-    o.clusterSlot = 0u;
-    return o;
-  }
+  if (triId >= triCnt) { o.clip = vec4f(0.0, 0.0, 2.0, 1.0); o.id = 0u; return o; }
   let lane = vi - triId * 3u;
-  let instFlags = dynSlab[instW + 22u];
-  let wLane = select(lane, select(lane, 3u - lane, lane != 0u), (instFlags & 32u) != 0u);
-  let vOff = geomSlab[descW + 14u];
-  let tOff = geomSlab[descW + 15u];
-  let packedTri = geomSlab[u_vis.geomOff.z + tOff + triId];
-  let localV = extractBits(packedTri, wLane * 8u, 8u);
-  let gv = geomSlab[u_vis.geomOff.y + vOff + localV];
-  let aIdx = dynSlab[instW + 23u];
-  let qb = readAssetQuantBounds(u_vis.dynOff.z, aIdx);
+  let wLane = select(lane, select(lane, 3u - lane, lane != 0u), (dynSlab[instW + 22u] & 32u) != 0u);
+  let packedTri = geomSlab[u_vis.geomOff.z + geomSlab[descW + 15u] + triId];
+  let gv = geomSlab[u_vis.geomOff.y + geomSlab[descW + 14u] + extractBits(packedTri, wLane * 8u, 8u)];
+  let qb = readAssetQuantBounds(u_vis.dynOff.z, dynSlab[instW + 23u]);
   let wp = readMat4x3Pos(instW, readQuantPos(u_vis.geomOff.x, gv, qb.xyz, qb.w));
   o.clip = u_frame.viewProj * vec4f(wp, 1.0);
-  o.clusterSlot = slot + 1u;
+  o.id = slot + 1u;
   return o;
 }
-
-@fragment fn fs_visbuf_prim(i: VisPrimOut, @builtin(primitive_index) triId: u32) -> @location(0) u32 {
-  return (i.clusterSlot << 7u) | (triId & 0x7fu);
-}
+@fragment fn fs_visbuf_prim(i: VisPrimOut, @builtin(primitive_index) triId: u32) -> @location(0) u32 { return (i.id << 7u) | (triId & 0x7fu); }

@@ -98,6 +98,25 @@ pub fn prepare_android_scene_receipt_cpu(cfg: &AndroidLaunchConfig) -> MobileTel
     }
 }
 
+/// Write a line directly to Android `logcat` (`I/Gelatin: ...`) so BrowserStack App Automate
+/// and `adb logcat` capture `[GELATIN_TELEMETRY]` receipts cleanly.
+#[cfg(target_os = "android")]
+fn android_log_info(msg: &str) {
+    use std::ffi::{c_char, c_int, CString};
+
+    const ANDROID_LOG_INFO: c_int = 4;
+    #[link(name = "log")]
+    extern "C" {
+        fn __android_log_write(prio: c_int, tag: *const c_char, text: *const c_char) -> c_int;
+    }
+
+    if let (Ok(tag), Ok(text)) = (CString::new("Gelatin"), CString::new(msg)) {
+        unsafe {
+            let _ = __android_log_write(ANDROID_LOG_INFO, tag.as_ptr(), text.as_ptr());
+        }
+    }
+}
+
 /// Real Android `NativeActivity` entry point (`libgelatin_mobile_android.so`).
 /// Built on Linux/macOS CI via `cargo ndk -t arm64-v8a build --release`.
 #[cfg(target_os = "android")]
@@ -127,7 +146,8 @@ pub fn android_main(app: android_activity::AndroidApp) {
     };
 
     let mut ran_bench = false;
-    loop {
+    let mut should_exit = false;
+    while !should_exit {
         app.poll_events(Some(Duration::from_millis(16)), |event| match event {
             PollEvent::Main(MainEvent::InitWindow { .. }) if !ran_bench => {
                 ran_bench = true;
@@ -138,41 +158,55 @@ pub fn android_main(app: android_activity::AndroidApp) {
                     title: format!("Gelatin Android Vulkan — {}", cfg.scene.name()),
                     require_timestamps: false,
                     color_format: wgpu::TextureFormat::Rgba8UnormSrgb,
-                    backend: None,
+                    backend: Some(wgpu::Backends::VULKAN),
                 };
-                if let Ok(host) = NativeHost::new_headless(&host_cfg) {
-                    let mut built = build_bench_scene_with_size(cfg.scene, cfg.width, cfg.height);
-                    if let Ok(rep) = run_headless_scene_bench(
-                        &host,
-                        &mut built,
-                        cfg.width,
-                        cfg.height,
-                        cfg.frames,
-                        None,
-                    ) {
-                        let receipt = MobileTelemetryReceipt {
-                            platform: "android-arm64",
-                            backend: "vulkan",
-                            scene: rep.scene,
-                            width: cfg.width,
-                            height: cfg.height,
-                            frames: rep.frames,
-                            validation_layers: cfg.validation_layers,
-                            validation_errors: 0,
-                            gpu_ms_median: rep.gpu_pass.map(|g| g.median_ms).unwrap_or(0.0),
-                            gpu_ms_p95: rep.gpu_pass.map(|g| g.p95_ms).unwrap_or(0.0),
-                            gpu_ms_p99: rep.gpu_pass.map(|g| g.p99_ms).unwrap_or(0.0),
-                            cpu_ms_median: rep.cpu_encode.median_ms,
-                            vram_mib: 0.0,
-                            cold_boot_ms: t_boot.elapsed().as_secs_f64() * 1000.0,
-                            vertices: built.vertices.len(),
-                            triangles: built.indices.len() / 3,
-                        };
-                        println!("{}", receipt.to_log_line());
+                match NativeHost::new_headless(&host_cfg) {
+                    Ok(host) => {
+                        let mut built = build_bench_scene_with_size(cfg.scene, cfg.width, cfg.height);
+                        match run_headless_scene_bench(
+                            &host,
+                            &mut built,
+                            cfg.width,
+                            cfg.height,
+                            cfg.frames,
+                            None,
+                        ) {
+                            Ok(rep) => {
+                                let receipt = MobileTelemetryReceipt {
+                                    platform: "android-arm64",
+                                    backend: "vulkan",
+                                    scene: rep.scene,
+                                    width: cfg.width,
+                                    height: cfg.height,
+                                    frames: rep.frames,
+                                    validation_layers: cfg.validation_layers,
+                                    validation_errors: 0,
+                                    gpu_ms_median: rep.gpu_pass.map(|g| g.median_ms).unwrap_or(0.0),
+                                    gpu_ms_p95: rep.gpu_pass.map(|g| g.p95_ms).unwrap_or(0.0),
+                                    gpu_ms_p99: rep.gpu_pass.map(|g| g.p99_ms).unwrap_or(0.0),
+                                    cpu_ms_median: rep.cpu_encode.median_ms,
+                                    vram_mib: 0.0,
+                                    cold_boot_ms: t_boot.elapsed().as_secs_f64() * 1000.0,
+                                    vertices: built.vertices.len(),
+                                    triangles: built.indices.len() / 3,
+                                };
+                                let line = receipt.to_log_line();
+                                android_log_info(&line);
+                                println!("{line}");
+                            }
+                            Err(e) => {
+                                android_log_info(&format!("[GELATIN_ERROR] bench failed: {e}"));
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        android_log_info(&format!("[GELATIN_ERROR] Vulkan host init failed: {e}"));
                     }
                 }
             }
-            PollEvent::Main(MainEvent::Destroy) => return,
+            PollEvent::Main(MainEvent::Destroy) => {
+                should_exit = true;
+            }
             _ => {}
         });
     }

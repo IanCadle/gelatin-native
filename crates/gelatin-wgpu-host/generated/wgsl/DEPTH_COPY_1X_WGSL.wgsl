@@ -1,0 +1,3 @@
+@group(0)@binding(0)var srcDepth:texture_depth_2d;
+@vertex fn vs_depth_copy_1x(@builtin(vertex_index)v:u32)->@builtin(position)vec4f{let p=vec2f(f32((v<<1u)&2u),f32(v&2u))*2.0-1.0;return vec4f(p,0.0,1.0);}
+@fragment fn fs_depth_copy_1x(@builtin(position)p:vec4f)->@builtin(frag_depth)f32{let sz=vec2i(textureDimensions(srcDepth));return textureLoad(srcDepth,clamp(vec2i(p.xy),vec2i(0),sz-vec2i(1)),0);}

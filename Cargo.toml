@@ -1,6 +1,6 @@
 # `@gelatin/native` — Zero-Drift Native Rust/wgpu Host, SIMD Kernels & V8 JS Runtime Workspace
-# References `../Gelatin/crates/gelatin-{abi,bvh,meshlet,solid,spatial,terrain}` and
-# `../gelatin-three-bridge/crates/gelatin-xform` cleanly by path (100% zero code duplication).
+# Syncs `gelatin-abi` and `gelatin-xform` into `crates/vendor/` via `scripts/extract-shaders.mjs`
+# so standalone CI builds (Android ARM64 Vulkan + macOS/iOS Metal) require zero sibling checkouts.
 
 [workspace]
 resolver = "2"
@@ -16,6 +16,13 @@ members = [
   "crates/native-kernels/spatial",
   "crates/native-kernels/terrain",
 ]
+default-members = [
+  "crates/gelatin-anim",
+  "crates/gelatin-wgpu-host",
+  "crates/gelatin-js-runtime",
+  "crates/gelatin-mobile-android",
+  "crates/gelatin-mobile-ios",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -24,8 +31,8 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-gelatin-abi = { path = "../Gelatin/crates/gelatin-abi" }
-gelatin-xform = { path = "../gelatin-three-bridge/crates/gelatin-xform" }
+gelatin-abi = { path = "crates/vendor/gelatin-abi" }
+gelatin-xform = { path = "crates/vendor/gelatin-xform" }
 gelatin-anim = { path = "crates/gelatin-anim" }
 gelatin-wgpu-host = { path = "crates/gelatin-wgpu-host" }
 wgpu = "31.0.1"

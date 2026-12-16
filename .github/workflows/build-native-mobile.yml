@@ -1,4 +1,4 @@
-name: Build Gelatin Native Mobile (Android ARM64 Vulkan + iOS ARM64 Metal)
+name: Build Gelatin Native Mobile (Android ARM64 Vulkan + macOS/iOS ARM64 Metal)
 
 on:
   workflow_dispatch:
@@ -6,12 +6,17 @@ on:
       run_browserstack:
         description: "Upload signed .apk/.ipa to BrowserStack App Automate after build"
         required: false
-        default: "false"
+        default: false
         type: boolean
   push:
     paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/gelatin-anim/**"
+      - "crates/gelatin-wgpu-host/**"
       - "crates/gelatin-mobile-android/**"
       - "crates/gelatin-mobile-ios/**"
+      - "crates/vendor/**"
       - "mobile/**"
       - ".github/workflows/build-native-mobile.yml"
 
@@ -26,109 +31,203 @@ jobs:
         with:
           targets: aarch64-linux-android
 
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify host CPU/Naga WGSL & Android receipt tests
+        run: cargo test -p gelatin-anim -p gelatin-wgpu-host -p gelatin-mobile-android -- --nocapture
+
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
+        uses: taiki-e/install-action@cargo-ndk
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
 
       - name: Setup Android SDK & NDK r27
         uses: android-actions/setup-android@v3
 
-      - name: Install NDK 27.2.12479018 & build-tools
+      - name: Install NDK 27.2.12479018 & build-tools 35.0.0
         run: |
+          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager --install "ndk;27.2.12479018" "build-tools;35.0.0" "platforms;android-35"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - name: Build libgelatin_mobile_android.so (arm64-v8a Vulkan)
         run: |
           mkdir -p mobile/android/app/src/main/jniLibs/arm64-v8a
           cargo ndk -t arm64-v8a -o mobile/android/app/src/main/jniLibs build \
             -p gelatin-mobile-android --release
+          ls -lh mobile/android/app/src/main/jniLibs/arm64-v8a/libgelatin_mobile_android.so
 
       - name: Package Validation (Vulkan validation ON) & Release (validation OFF) APKs
         working-directory: mobile/android
-        run: |
-          gradle assembleValidation assembleRelease --no-daemon
+        run: gradle assembleValidation assembleRelease --no-daemon
 
-      - name: Sign APKs with apksigner
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      - name: Zipalign & Sign APKs with apksigner (Production secret or ephemeral CI keystore)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
-          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+          set -euo pipefail
+          ZIPALIGN="$ANDROID_HOME/build-tools/35.0.0/zipalign"
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "[android-sign] Using configured ANDROID_KEYSTORE_BASE64 secret"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > release.keystore
+            KEY_ALIAS="$ANDROID_KEY_ALIAS"
+            KEY_PASS="$ANDROID_KEYSTORE_PASS"
+          else
+            echo "[android-sign] ANDROID_KEYSTORE_BASE64 not set — generating ephemeral CI signing keystore"
+            KEY_ALIAS="gelatin-ci"
+            KEY_PASS="gelatin-ci-keystore"
+            keytool -genkeypair -v \
+              -keystore release.keystore \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 365 \
+              -storepass "$KEY_PASS" -keypass "$KEY_PASS" \
+              -dname "CN=Gelatin Native CI, OU=Engine, O=Gelatin, L=Dev, ST=CA, C=US"
+          fi
+
           for variant in validation release; do
+            UNSIGNED="mobile/android/app/build/outputs/apk/${variant}/app-${variant}-unsigned.apk"
+            ALIGNED="gelatin-android-${variant}-aligned.apk"
+            SIGNED="gelatin-android-${variant}.apk"
+            "$ZIPALIGN" -p -f 4 "$UNSIGNED" "$ALIGNED"
             "$APKSIGNER" sign \
               --ks release.keystore \
-              --ks-key-alias "${{ secrets.ANDROID_KEY_ALIAS }}" \
-              --ks-pass "pass:${{ secrets.ANDROID_KEYSTORE_PASS }}" \
-              --out "gelatin-android-${variant}.apk" \
-              "mobile/android/app/build/outputs/apk/${variant}/app-${variant}-unsigned.apk"
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass "pass:${KEY_PASS}" \
+              --key-pass "pass:${KEY_PASS}" \
+              --out "$SIGNED" \
+              "$ALIGNED"
+            "$APKSIGNER" verify --verbose "$SIGNED"
+            ls -lh "$SIGNED"
           done
 
       - name: Upload Android ARM64 Vulkan APK Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: gelatin-android-arm64-vulkan
+          if-no-files-found: error
           path: |
-            gelatin-android-*.apk
-            mobile/android/app/build/outputs/apk/**/*.apk
+            gelatin-android-validation.apk
+            gelatin-android-release.apk
+            mobile/android/app/src/main/jniLibs/arm64-v8a/libgelatin_mobile_android.so
 
   ios-arm64-metal:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 16
-        run: sudo xcode-select -s /Applications/Xcode_16.app || xcodebuild -version
+      - name: Check Xcode toolchain
+        run: xcodebuild -version
 
       - name: Install Rust + aarch64-apple-ios target
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify macOS Apple Silicon host & Naga WGSL tests
+        run: |
+          cargo test -p gelatin-anim -p gelatin-wgpu-host -p gelatin-mobile-android -- --nocapture
+          cargo test -p gelatin-mobile-ios --no-run
+
+      - name: Run macOS Metal GPU tests (when paravirtualized Metal adapter is available)
+        run: |
+          set +e
+          cargo test -p gelatin-mobile-ios -- --nocapture
+          STATUS=$?
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::notice::gelatin-mobile-ios headless GPU test returned $STATUS (GitHub macOS VM may lack paravirtualized Metal GPU)"
+          fi
 
       - name: Build libgelatin_mobile_ios.a (arm64 Metal + JavaScriptCore.framework)
         run: |
           cargo build -p gelatin-mobile-ios --target aarch64-apple-ios --release
+          ls -lh target/aarch64-apple-ios/release/libgelatin_mobile_ios.a
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
 
       - name: Generate Xcode Project
         working-directory: mobile/ios
         run: xcodegen generate
 
-      - name: Import Apple Development/Ad-Hoc Certificate & Provisioning Profile (Required for BrowserStack!)
-        if: ${{ secrets.IOS_P12_BASE64 != '' && secrets.IOS_MOBILEPROVISION_BASE64 != '' }}
-        run: |
-          security create-keychain -p "$KEYCHAIN_PASS" build.keychain
-          security default-keychain -s build.keychain
-          security unlock-keychain -p "$KEYCHAIN_PASS" build.keychain
-          echo "${{ secrets.IOS_P12_BASE64 }}" | base64 --decode > cert.p12
-          security import cert.p12 -k build.keychain -P "${{ secrets.IOS_P12_PASSWORD }}" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" build.keychain
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          echo "${{ secrets.IOS_MOBILEPROVISION_BASE64 }}" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/gelatin.mobileprovision
-        env:
-          KEYCHAIN_PASS: gelatin-ci-keychain
-
-      - name: Archive & Export Signed ARM64 Device IPA (Zero Simulator Binaries)
-        if: ${{ secrets.IOS_P12_BASE64 != '' && secrets.IOS_MOBILEPROVISION_BASE64 != '' }}
+      - name: Build & Package iOS ARM64 Metal App (Signed IPA when Apple secrets set, else unsigned arm64 .app)
         working-directory: mobile/ios
+        env:
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_P12_PASSWORD: ${{ secrets.IOS_P12_PASSWORD }}
+          IOS_MOBILEPROVISION_BASE64: ${{ secrets.IOS_MOBILEPROVISION_BASE64 }}
+          IOS_SIGNING_IDENTITY: ${{ secrets.IOS_SIGNING_IDENTITY }}
+          IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
+          KEYCHAIN_PASS: gelatin-ci-keychain
         run: |
-          xcodebuild archive \
-            -project GelatinNativeIOS.xcodeproj \
-            -scheme GelatinNativeIOS \
-            -sdk iphoneos \
-            -configuration Release \
-            -archivePath build/GelatinNativeIOS.xcarchive \
-            CODE_SIGN_IDENTITY="${{ secrets.IOS_SIGNING_IDENTITY }}" \
-            DEVELOPMENT_TEAM="${{ secrets.IOS_TEAM_ID }}"
-          xcodebuild -exportArchive \
-            -archivePath build/GelatinNativeIOS.xcarchive \
-            -exportOptionsPlist ExportOptions-AdHoc.plist \
-            -exportPath build/ipa
+          set -euo pipefail
+          if [ -n "$IOS_P12_BASE64" ] && [ -n "$IOS_MOBILEPROVISION_BASE64" ]; then
+            echo "[ios-build] Importing Apple certificate & provisioning profile"
+            security create-keychain -p "$KEYCHAIN_PASS" build.keychain
+            security default-keychain -s build.keychain
+            security unlock-keychain -p "$KEYCHAIN_PASS" build.keychain
+            printf '%s' "$IOS_P12_BASE64" | base64 --decode > cert.p12
+            security import cert.p12 -k build.keychain -P "$IOS_P12_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" build.keychain
+            mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+            printf '%s' "$IOS_MOBILEPROVISION_BASE64" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/gelatin.mobileprovision
 
-      - name: Upload Signed iOS ARM64 Metal IPA Artifact
+            xcodebuild archive \
+              -project GelatinNativeIOS.xcodeproj \
+              -scheme GelatinNativeIOS \
+              -sdk iphoneos \
+              -configuration Release \
+              -archivePath build/GelatinNativeIOS.xcarchive \
+              CODE_SIGN_IDENTITY="$IOS_SIGNING_IDENTITY" \
+              DEVELOPMENT_TEAM="$IOS_TEAM_ID"
+            xcodebuild -exportArchive \
+              -archivePath build/GelatinNativeIOS.xcarchive \
+              -exportOptionsPlist ExportOptions-AdHoc.plist \
+              -exportPath build/ipa
+            ls -lh build/ipa/*.ipa
+          else
+            echo "[ios-build] Apple signing secrets not set — building unsigned ARM64 iphoneos .app to verify full Swift + Metal + JSC + Rust link"
+            xcodebuild build \
+              -project GelatinNativeIOS.xcodeproj \
+              -scheme GelatinNativeIOS \
+              -sdk iphoneos \
+              -configuration Release \
+              -derivedDataPath build/derived \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              DEVELOPMENT_TEAM="" \
+              PROVISIONING_PROFILE_SPECIFIER=""
+            mkdir -p build/out
+            OUT_ZIP="$(pwd)/build/out/GelatinNativeIOS-unsigned-arm64.zip"
+            APP_PATH="build/derived/Build/Products/Release-iphoneos/GelatinNativeIOS.app"
+            test -d "$APP_PATH"
+            (cd "$(dirname "$APP_PATH")" && zip -r -q "$OUT_ZIP" "$(basename "$APP_PATH")")
+            ls -lh "$OUT_ZIP"
+          fi
+
+      - name: Upload iOS ARM64 Metal Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: gelatin-ios-arm64-metal
+          if-no-files-found: error
           path: |
-            mobile/ios/build/ipa/*.ipa
             target/aarch64-apple-ios/release/libgelatin_mobile_ios.a
+            mobile/ios/build/ipa/*.ipa
+            mobile/ios/build/out/GelatinNativeIOS-unsigned-arm64.zip

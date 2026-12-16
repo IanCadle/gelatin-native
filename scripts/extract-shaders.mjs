@@ -16,8 +16,11 @@ const wgslDir = path.join(genDir, 'wgsl');
 fs.mkdirSync(wgslDir, { recursive: true });
 
 const shadersMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'shaders.mjs')).href);
+const extraShadersMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'extra-shaders.mjs')).href);
 const visMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'meshlet', 'visbuffer.mjs')).href);
 const preSkinMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'pre-skin.mjs')).href);
+const preSkinCsrMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'pre-skin-csr.mjs')).href);
+const ssssMod = await import(pathToFileURL(path.join(gelatinRoot, 'src', 'gpu', 'ssss.mjs')).href);
 
 // Partial WGSL include fragments (no @vertex/@fragment/@compute entry point of their own)
 const FRAGMENT_INCLUDES = new Set([
@@ -32,8 +35,11 @@ const FRAGMENT_INCLUDES = new Set([
 const allShaders = new Map();
 for (const [sourceLabel, mod] of [
   ['src/gpu/shaders.mjs', shadersMod],
+  ['src/gpu/extra-shaders.mjs', extraShadersMod],
   ['src/meshlet/visbuffer.mjs', visMod],
   ['src/gpu/pre-skin.mjs', preSkinMod],
+  ['src/gpu/pre-skin-csr.mjs', preSkinCsrMod],
+  ['src/gpu/ssss.mjs', ssssMod],
 ]) {
   for (const [name, val] of Object.entries(mod)) {
     if (name.endsWith('_WGSL') && typeof val === 'string') {
@@ -89,3 +95,20 @@ fs.writeFileSync(path.join(genDir, 'shaders.rs'), rsLines.join('\n'), 'utf8');
 console.log(
   `[extract-shaders] Extracted ${sortedNames.length} WGSL files (${standaloneNames.length} standalone entry-point modules) -> ${genDir}`,
 );
+
+// Sync zero-dependency Rust shared crates (`gelatin-abi`, `gelatin-xform`) into `crates/vendor/`
+// so standalone CI builds (Android ARM64 Vulkan + iOS ARM64 Metal) need zero private sibling checkouts.
+const vendorPairs = [
+  ['gelatin-abi', path.join(gelatinRoot, 'crates', 'gelatin-abi')],
+  ['gelatin-xform', path.resolve(rootDir, '..', 'gelatin-three-bridge', 'crates', 'gelatin-xform')],
+];
+for (const [name, srcCrateDir] of vendorPairs) {
+  if (!fs.existsSync(path.join(srcCrateDir, 'Cargo.toml'))) continue;
+  const dstCrateDir = path.join(rootDir, 'crates', 'vendor', name);
+  fs.mkdirSync(path.join(dstCrateDir, 'src'), { recursive: true });
+  let toml = fs.readFileSync(path.join(srcCrateDir, 'Cargo.toml'), 'utf8');
+  toml = toml.replace(/\r?\n\[profile\.release\][\s\S]*$/m, '\n');
+  fs.writeFileSync(path.join(dstCrateDir, 'Cargo.toml'), toml, 'utf8');
+  fs.copyFileSync(path.join(srcCrateDir, 'src', 'lib.rs'), path.join(dstCrateDir, 'src', 'lib.rs'));
+  console.log(`[extract-shaders] Synced vendor crate ${name} -> ${dstCrateDir}`);
+}

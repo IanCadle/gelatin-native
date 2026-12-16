@@ -1,5 +1,5 @@
 //! Canonical benchmark scene builders (`furnace`, `lights256`, `clod`, `anim36`) matching
-//! Gelatin's exact WGSL struct byte layouts (`FrameUniforms = 1296 B`, `MaterialGpu = 160 B`,
+//! Gelatin's exact WGSL struct byte layouts (`FrameUniforms = 1408 B`, `MaterialGpu = 160 B`,
 //! `RenderInstanceGpu = 64 B`, `PointLightGpu = 64 B`, `VertexInCol = 72 B`, `VertexInSkinned = 104 B`,
 //! `SkinMetaGpu = 80 B`, `VisUniforms = 80 B`).
 
@@ -130,10 +130,10 @@ pub struct VisUniformsGpu {
     pub pass2_base: [u32; 4], // x=clusterBaseOffset (0 for Pass 1, pass1Count for Pass 2)
 }
 
-/// Exact WGSL `FrameUniforms` buffer size (`FRAME_UNIFORM_BYTES + 16 = 1296` bytes including trailing `timeInfo: vec4f`).
-pub const FRAME_UNIFORM_GPU_BYTES: usize = FRAME_UNIFORM_BYTES + 16;
+/// Exact WGSL `FrameUniforms` buffer size (`FRAME_UNIFORM_BYTES + 128 = 1408` bytes including `timeInfo`, `clipMeta`, `clipPlanes[6]`).
+pub const FRAME_UNIFORM_GPU_BYTES: usize = FRAME_UNIFORM_BYTES + 128;
 
-/// Exact WGSL `FrameUniforms` uniform struct (`FRAME_UNIFORM_GPU_BYTES = 1296` bytes).
+/// Exact WGSL `FrameUniforms` uniform struct (`FRAME_UNIFORM_GPU_BYTES = 1408` bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct FrameUniformsGpu {
@@ -169,6 +169,8 @@ pub struct FrameUniformsGpu {
     pub hdri_params: [f32; 4],
     pub post_params: [f32; 4],
     pub time_info: [f32; 4], // [prevTime, dt, drsUvScaleX, drsUvScaleY]
+    pub clip_meta: [u32; 4],
+    pub clip_planes: [[f32; 4]; 6],
 }
 
 /// Packed GPU VisBuffer slab payload for `--scene clod` (100M+ virtual triangles!).
@@ -338,7 +340,7 @@ fn invert_mat4(m: &[f32; 16]) -> [f32; 16] {
     ]
 }
 
-/// Build an exact Gelatin `FrameUniformsGpu` (`1296` bytes) with Reversed-Z perspective projection.
+/// Build an exact Gelatin `FrameUniformsGpu` (`1408` bytes) with Reversed-Z perspective projection.
 #[allow(clippy::too_many_arguments)]
 pub fn build_frame_uniforms(
     eye: [f32; 3],
