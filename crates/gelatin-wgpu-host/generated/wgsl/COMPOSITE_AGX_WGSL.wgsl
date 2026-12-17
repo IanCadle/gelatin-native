@@ -57,9 +57,9 @@ fn xPos(i:RenderInstanceGpu,p:vec3f)->vec3f{let q=vec4f(p,1.0);return vec3f(dot(
 fn xNrm(i:RenderInstanceGpu,n:vec3f)->vec3f{let r0=i.m0.xyz;let r1=i.m1.xyz;let r2=i.m2.xyz;let c0=cross(r1,r2);let c1=cross(r2,r0);let c2=cross(r0,r1);return safeNormalize(vec3f(dot(c0,n),dot(c1,n),dot(c2,n))*select(1.0,-1.0,dot(r0,c0)<0.0),vec3f(0.0,1.0,0.0));}
 fn xTan(i:RenderInstanceGpu,t:vec4f)->vec4f{let w=vec3f(dot(i.m0.xyz,t.xyz),dot(i.m1.xyz,t.xyz),dot(i.m2.xyz,t.xyz));let l=dot(w,w);let ds=select(1.0,-1.0,dot(i.m0.xyz,cross(i.m1.xyz,i.m2.xyz))<0.0);return vec4f(select(vec3f(0.0),w*inverseSqrt(l),l>1e-8),t.w*ds);}
 fn wSway(p:vec3f,wf:f32,am:f32,fq:f32,sd:f32,f:FrameUniforms)->vec3f{let w=wf*am;if(w<=1e-5){return p;}let t=f.camPosTime.w*max(fq,0.4)*(0.65+0.055*f.waterWind.y);let d=safeNormalize(vec3f(f.waterWind.z,0.0,f.waterWind.w),vec3f(0.85,0.0,0.52));let sp=dot(p.xz,d.xz)*0.22+sd*TWO_PI;let g=sin(t*1.15+sp)*0.65+sin(t*2.45+sp*1.9+p.y*0.5)*0.35;let m=clamp(f.waterWind.y*0.11,0.15,2.5);let dp=(d*(g+0.22)+vec3f(-d.z,0.0,d.x)*(sin(t*5.7+p.x*2.3+p.z*1.7+sd*13.0)*0.18))*(w*m);return p+vec3f(dp.x,-abs(g)*w*0.12*m,dp.z);}@group(0)@binding(0)var<uniform>u_frame:FrameUniforms;
-struct WaterUniforms{cascadeLengths:vec4f,waterLevel:vec4f,absorption:vec4f,scatter:vec4f,foamParams:vec4f,foamTint:vec4f,optics:vec4f,shoreBox:vec4f,swellDir:vec4f,flags:vec4u};
+struct WaterUniforms{cascadeLengths:vec4f,waterLevel:vec4f,absorption:vec4f,scatter:vec4f,foamParams:vec4f,foamTint:vec4f,optics:vec4f,shoreBox:vec4f,swellDir:vec4f,flags:vec4u,rteUv01:vec4f,rteUv2C:vec4f,gerstPhase0:vec4f,gerstPhase1:vec4f};
 @group(0)@binding(1)var hT:texture_2d<f32>;@group(0)@binding(2)var bT:texture_2d<f32>;@group(0)@binding(3)var sL:sampler;@group(0)@binding(4)var aT:texture_2d<f32>;@group(0)@binding(5)var ssrT:texture_2d<f32>;@group(0)@binding(6)var csT:texture_2d<f32>;@group(0)@binding(7)var dT:texture_depth_2d;@group(0)@binding(8)var causticT:texture_2d<f32>;@group(0)@binding(9)var<uniform>u_water:WaterUniforms;@group(0)@binding(10)var<storage,read>u_autoExp:vec4f;struct PostOut{@builtin(position)clip:vec4f,@location(0)uv:vec2f};@vertex fn vs_post(@builtin(vertex_index)v:u32)->PostOut{let p=vec2f(f32((v<<1u)&2u),f32(v&2u))*2.0-1.0;return PostOut(vec4f(p,0.0,1.0),vec2f(p.x*0.5+0.5,0.5-p.y*0.5));}
-@fragment fn fs_composite(i:PostOut)->@location(0)vec4f{let dSc=max(u_frame.timeInfo.zw,vec2f(0.5));let dUv=i.uv*dSc;let raw=textureSampleLevel(hT,sL,dUv,0.0);var h=max(raw.rgb,vec3f(0.0));let a=u_frame.modeParams.y;
+@fragment fn fs_composite(i:PostOut)->@location(0)vec4f{let taauUp=u_frame.postParams.y<-0.5;let dSc=max(u_frame.timeInfo.zw,vec2f(0.5));let dUv=i.uv*dSc;let hUv=select(dUv,i.uv,taauUp);let raw=textureSampleLevel(hT,sL,hUv,0.0);var h=max(raw.rgb,vec3f(0.0));let a=u_frame.modeParams.y;
 if(a!=0u){if(a==8u||a==9u){return vec4f(tonemap(h*max(u_frame.renderParams.x,0.05),(u_frame.modeParams.w>>24u)&3u,i.clip.xy),1.0);}return vec4f(select(clamp(h,vec3f(0.0),vec3f(1.0)),linToSrgb(h),a==1u),1.0);}
 let isUnlit=raw.a<-0.5;
 let isStrand=raw.a>=31.5;
@@ -90,7 +90,7 @@ if(u_water.flags.x!=0u&&u_frame.camPosTime.y<u_water.waterLevel.x+0.12){
     let subY=u_water.waterLevel.x-wp.y;
     if(subY>0.04){
       let eXZ=wp.xz-refrSn.xz*(subY/max(-refrSn.y,0.15));
-      let cu=eXZ*invL2;let cLod=clamp(subY*0.16,0.0,4.5);
+      let cu=eXZ*invL2+u_water.rteUv2C.zw;let cLod=clamp(subY*0.16,0.0,4.5);
       let dOff=normalize(vec2f(sn.x+0.001,sn.z+0.001))*clamp(subY*0.0014,0.0008,0.0055);
       let cR=textureSampleLevel(causticT,sL,fract(cu+dOff),cLod);
       let cG=textureSampleLevel(causticT,sL,fract(cu),cLod);
@@ -123,7 +123,7 @@ if(u_water.flags.x!=0u&&u_frame.camPosTime.y<u_water.waterLevel.x+0.12){
       let sp=u_frame.camPosTime.xyz+rd*ts;
       let dp=max(u_water.waterLevel.x-sp.y,0.02);
       let sXZ=sp.xz-refrSn.xz*(dp/max(-refrSn.y,0.15));
-      let cv=textureSampleLevel(causticT,sL,fract(sXZ*invL2),clamp(dp*0.26+2.1,2.0,5.2));
+      let cv=textureSampleLevel(causticT,sL,fract(sXZ*invL2+u_water.rteUv2C.zw),clamp(dp*0.26+2.1,2.0,5.2));
       let beam=pow(max(mix(cv.r,cv.g,smoothstep(1.5,5.0,dp))-0.32,0.0),1.3);
       shaft+=exp(-sigma*(ts*0.85+dp*0.75))*(beam*stepL);
     }
@@ -132,5 +132,5 @@ if(u_water.flags.x!=0u&&u_frame.camPosTime.y<u_water.waterLevel.x+0.12){
   }
   h=mix(h,hUw,uwMask);
 }
-if(u_frame.renderParams.y>0.001){h+=max(textureSampleLevel(bT,sL,dUv,0.0).rgb,vec3f(0.0))*u_frame.renderParams.y;}
+if(u_frame.renderParams.y>0.001){h+=max(textureSampleLevel(bT,sL,hUv,0.0).rgb,vec3f(0.0))*u_frame.renderParams.y;}
 let v=i.uv*2.0-1.0;let tm=(u_frame.modeParams.w>>24u)&3u;let expS=select(select(max(u_frame.renderParams.x,0.05),max(u_autoExp.x,0.05),u_autoExp.w>0.5),1.0,isUnlit);let vg=select(clamp(1.0-dot(v,v)*u_frame.renderParams.w,0.72,1.0),1.0,isUnlit);return vec4f(tonemap(h*expS*vg,tm,i.clip.xy),1.0);}

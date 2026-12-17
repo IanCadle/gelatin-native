@@ -445,7 +445,7 @@ struct VisResolveMrt {
     var m: MaterialGpu;
     if (u_vis.cfg.y != 0u) { m = readMaterialPacked(u_vis.dynOff.w, matId); }
     else { m = materials[min(matId, max(arrayLength(&materials), 1u) - 1u)]; }
-    let Ng = select(Ng0, -Ng0, !bary.ff && m.windFlags.z > 0.5);
+    let Ng = select(Ng0, -Ng0, !bary.ff && (u32(round(max(m.windFlags.z, 0.0))) & 1u) != 0u);
     N = Ng;
     let mf = u32(round(max(m.windFlags.w, 0.0)));
     let ex = (mf & 1u) != 0u;
@@ -464,6 +464,10 @@ struct VisResolveMrt {
       let tn = recN(vNrm(muv, lu, gx, gy, mf).xy);
       to = vOrm(muv, lu, gx, gy, mf);
       N = safeNormalize(cotF(Ng, dx, dy, gx, gy) * vec3f(tn.xy * ns, max(tn.z, 0.05)), Ng);
+      if (G4_COAT && (mf & 4194304u) != 0u) {
+        let cn = recN(vNrm(muv, lu + 1u, gx, gy, mf).xy);
+        g4_cc = vec4f(safeNormalize(cotF(Ng, dx, dy, gx, gy) * vec3f(cn.xy, max(cn.z, 0.05)), Ng), 0.0);
+      }
     }
     let icr = unpack4x8unorm(ipX);
     let imt = unpack4x8unorm(ipY);
@@ -476,7 +480,7 @@ struct VisResolveMrt {
     let ao = clamp(mix(1.0, to.r, clamp(m.wearCavity.w, 0.0, 1.0)) * mix(1.0, cv, clamp(m.wearCavity.y, 0.0, 1.0)), 0.1, 1.0);
     let em = m.emissiveStrength.rgb * m.emissiveStrength.w;
     let clipOut = vec4f(pos.xy, bary.depth, 1.0);
-    outCol = shadePbrSurface(PbrVsOut(clipOut, wp, Ng, uv, attr, vec3f(0.0), matId, pickId, 0.0), m, Ng, N, dx, dy, ux, uy, al, rg, mt, m.metalClearcoat.y, clamp(m.metalClearcoat.z, 0.03, 0.95), ao, em);
+    outCol = shadePbrSurface(PbrVsOut(clipOut, wp, Ng, uv, attr, vec3f(0.0), matId, pickId, 0.0), m, Ng, N, dx, dy, ux, uy, al, rg, mt, m.metalClearcoat.y, clamp(m.metalClearcoat.z, 0.02, 0.95), ao, em);
   }
 
   return vec4f(directTm(outCol.rgb, pos.xy, u_frame.viewport.zw, u_frame.renderParams.x, u_frame.renderParams.w, (u_frame.modeParams.w >> 24u) & 3u), 1.0);
