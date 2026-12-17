@@ -66,7 +66,7 @@ let isStrand=raw.a>=31.5;
 let indShare=select(select(clamp(raw.a,0.0,1.0),clamp(floor(raw.a*0.5)/15.0,0.0,1.0),u_frame.postParams.x>0.001),0.35,isStrand);
 if(!isUnlit){
 if((u_frame.modeParams.w&(1u<<26u))!=0u){let cs=clamp(textureSampleLevel(csT,sL,dUv,0.0).r,0.0,1.0);h*=mix(cs,1.0,indShare);}
-if(u_frame.ssaoParams.x>0.5){let sa=textureSampleLevel(aT,sL,dUv,0.0);let hasGi=u_frame.ssaoParams.z>0.001;let aoF=mix(1.0,clamp(select(sa.r,sa.a,hasGi),0.0,1.0),u_frame.ssaoParams.y);h*=mix(1.0,aoF,indShare);if(hasGi){h+=max(sa.rgb,vec3f(0.0))*u_frame.ssaoParams.z;}}
+if(u_frame.ssaoParams.x>0.5){let sa=textureSampleLevel(aT,sL,dUv,0.0);let hasGi=u_frame.ssaoParams.z>0.001;let aoF=mix(1.0,clamp(select(sa.r,sa.a,u_frame.ssaoParams.x>1.5),0.0,1.0),u_frame.ssaoParams.y);h*=mix(1.0,aoF,indShare);if(hasGi){h+=max(sa.rgb,vec3f(0.0))*u_frame.ssaoParams.z;}}
 if(!isStrand&&u_frame.postParams.x>0.001&&u_frame.postParams.y<=0.001){let sr=textureSampleLevel(ssrT,sL,dUv,0.0);let sw=clamp(sr.a*u_frame.postParams.x,0.0,0.92);h=max(h*(1.0-sw*indShare*0.55)+sr.rgb*sw,vec3f(0.0));}
 }
 if(u_water.flags.x!=0u&&u_frame.camPosTime.y<u_water.waterLevel.x+0.12){

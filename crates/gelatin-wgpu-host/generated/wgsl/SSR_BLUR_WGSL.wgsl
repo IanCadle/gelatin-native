@@ -58,23 +58,25 @@ fn xNrm(i:RenderInstanceGpu,n:vec3f)->vec3f{let r0=i.m0.xyz;let r1=i.m1.xyz;let 
 fn xTan(i:RenderInstanceGpu,t:vec4f)->vec4f{let w=vec3f(dot(i.m0.xyz,t.xyz),dot(i.m1.xyz,t.xyz),dot(i.m2.xyz,t.xyz));let l=dot(w,w);let ds=select(1.0,-1.0,dot(i.m0.xyz,cross(i.m1.xyz,i.m2.xyz))<0.0);return vec4f(select(vec3f(0.0),w*inverseSqrt(l),l>1e-8),t.w*ds);}
 fn wSway(p:vec3f,wf:f32,am:f32,fq:f32,sd:f32,f:FrameUniforms)->vec3f{let w=wf*am;if(w<=1e-5){return p;}let t=f.camPosTime.w*max(fq,0.4)*(0.65+0.055*f.waterWind.y);let d=safeNormalize(vec3f(f.waterWind.z,0.0,f.waterWind.w),vec3f(0.85,0.0,0.52));let sp=dot(p.xz,d.xz)*0.22+sd*TWO_PI;let g=sin(t*1.15+sp)*0.65+sin(t*2.45+sp*1.9+p.y*0.5)*0.35;let m=clamp(f.waterWind.y*0.11,0.15,2.5);let dp=(d*(g+0.22)+vec3f(-d.z,0.0,d.x)*(sin(t*5.7+p.x*2.3+p.z*1.7+sd*13.0)*0.18))*(w*m);return p+vec3f(dp.x,-abs(g)*w*0.12*m,dp.z);}@group(0)@binding(0)var<uniform>u_frame:FrameUniforms;@group(0)@binding(1)var sT:texture_2d<f32>;@group(0)@binding(2)var dT:texture_depth_2d;@group(0)@binding(3)var<uniform>uB:vec4f;@group(0)@binding(4)var sL:sampler;struct PostOut{@builtin(position)clip:vec4f,@location(0)uv:vec2f};@vertex fn vs_post(@builtin(vertex_index)v:u32)->PostOut{let p=vec2f(f32((v<<1u)&2u),f32(v&2u))*2.0-1.0;return PostOut(vec4f(p,0.0,1.0),vec2f(p.x*0.5+0.5,0.5-p.y*0.5));}
 @fragment fn fs_ssr_blur(i:PostOut)->@location(0)vec4f{
-let s0=textureSampleLevel(sT,sL,i.uv,0.0);
-let sL1=textureSampleLevel(sT,sL,clamp(i.uv-uB.xy*1.35,vec2f(0.001),vec2f(0.999)),0.0);
-let sR1=textureSampleLevel(sT,sL,clamp(i.uv+uB.xy*1.35,vec2f(0.001),vec2f(0.999)),0.0);
+// DRS: i.uv spans the active viewport; sample the half-res SSR target inside its DRS sub-rect (su*dSc) with texel-sized taps (uB/dSc).
+let dSc=max(u_frame.timeInfo.zw,vec2f(0.5));let oS=uB.xy/dSc;
+let s0=textureSampleLevel(sT,sL,i.uv*dSc,0.0);
+let sL1=textureSampleLevel(sT,sL,clamp(i.uv-oS*1.35,vec2f(0.001),vec2f(0.999))*dSc,0.0);
+let sR1=textureSampleLevel(sT,sL,clamp(i.uv+oS*1.35,vec2f(0.001),vec2f(0.999))*dSc,0.0);
 if(s0.a+sL1.a+sR1.a<=0.001){return vec4f(0.0);}
 let vp=u_frame.viewport.xy;let mx=vec2i(vp)-vec2i(1);let np=u_frame.camRightNear.w;let fp=u_frame.camUpFar.w;
 let d0=textureLoad(dT,clamp(vec2i(i.uv*vp),vec2i(0),mx),0);if(d0<=1e-6){return vec4f(0.0);}
 let z0=rzLin(d0,np,fp);let iz=1.0/max(z0*0.022,0.008);
 var cSum=s0.rgb*(0.32*s0.a);var cW=0.32*s0.a;var aSum=cW;var wSum=0.32;
-let sL2=textureSampleLevel(sT,sL,clamp(i.uv-uB.xy*2.7,vec2f(0.001),vec2f(0.999)),0.0);
-let sR2=textureSampleLevel(sT,sL,clamp(i.uv+uB.xy*2.7,vec2f(0.001),vec2f(0.999)),0.0);
+let sL2=textureSampleLevel(sT,sL,clamp(i.uv-oS*2.7,vec2f(0.001),vec2f(0.999))*dSc,0.0);
+let sR2=textureSampleLevel(sT,sL,clamp(i.uv+oS*2.7,vec2f(0.001),vec2f(0.999))*dSc,0.0);
 var taps=array<vec4f,4>(sL2,sL1,sR1,sR2);
 var offs=array<f32,4>(-2.7,-1.35,1.35,2.7);
 var wts=array<f32,4>(0.10,0.24,0.24,0.10);
 for(var t=0u;t<4u;t++){
   let s=taps[t];
   if(s.a<=0.001&&s0.a<=0.001){wSum+=wts[t];continue;}
-  let su=clamp(i.uv+uB.xy*offs[t],vec2f(0.001),vec2f(0.999));
+  let su=clamp(i.uv+oS*offs[t],vec2f(0.001),vec2f(0.999));
   let dS=textureLoad(dT,clamp(vec2i(su*vp),vec2i(0),mx),0);
   let zS=select(fp,rzLin(dS,np,fp),dS>1e-6);
   let w=wts[t]*exp(-abs(zS-z0)*iz);
