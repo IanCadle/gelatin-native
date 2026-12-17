@@ -36,10 +36,12 @@ fn safeN(v:vec3f,fb:vec3f)->vec3f{let d=dot(v,v);return select(fb,v*inverseSqrt(
   let cMid=u_dom.viewProj*vec4f(wp,1.0);
   let cEdg=u_dom.viewProj*vec4f(wp+side*r,1.0);
   let domSz=max(1.0/max(u_dom.params.z,1e-5),64.0);
-  let trueTx=length((cEdg.xy-cMid.xy)*domSz);
+  let nMid=cMid.xy/max(abs(cMid.w),1e-5);
+  let nEdg=cEdg.xy/max(abs(cEdg.w),1e-5);
+  let trueTx=length((nEdg-nMid)*domSz);
   let clampTx=max(trueTx,1.25);
   let effR=r*(clampTx/max(trueTx,1e-4));
-  let cov=clamp(trueTx/clampTx,0.02,1.0);
+  let cov=clamp(trueTx/clampTx,0.002,1.0);
   let wpExp=wp+side*(sideS*effR);
   return DomVsOut(u_dom.viewProj*vec4f(wpExp,1.0),cov);
 }

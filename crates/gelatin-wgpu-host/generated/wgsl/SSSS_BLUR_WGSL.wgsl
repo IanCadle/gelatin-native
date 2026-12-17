@@ -1,5 +1,5 @@
 struct SsssParams{
-  dirRadius:vec4f,  // xy = blur axis (1,0) or (0,1), z = worldRadius (m), w = strength
+  dirRadius:vec4f,  // xy = blur axis (1,0) or (0,1), z = maxWorldRadius (m), w = maxStrength
   projParams:vec4f, // x = near, y = far, z = invTanHalfFov, w = aspect
   vpParams:vec4f,   // x = drsScaleX, y = drsScaleY, z = depthFalloff, w = 0
 };
@@ -17,6 +17,32 @@ fn linDepth(z:f32)->f32{
   let n=u_ssss.projParams.x;let fa=u_ssss.projParams.y;
   return (fa*n)/max(n+z*(fa-n),1e-6);
 }
+fn viewPosAt(uv:vec2f,d:f32)->vec3f{
+  let vUv=uv/max(u_ssss.vpParams.xy,vec2f(1e-4));
+  let ndc=vec2f(vUv.x*2.0-1.0,1.0-vUv.y*2.0);
+  let th=1.0/max(u_ssss.projParams.z,1e-4);
+  return vec3f(ndc.x*u_ssss.projParams.w*th*d,ndc.y*th*d,-d);
+}
+fn depthNormalAt(px:vec2i,dim:vec2f)->vec3f{
+  let mx=vec2i(dim)-vec2i(1);
+  let pC=clamp(px,vec2i(0),mx);
+  let pR=clamp(px+vec2i(1,0),vec2i(0),mx);
+  let pD=clamp(px+vec2i(0,1),vec2i(0),mx);
+  let invD=vec2f(1.0)/max(dim,vec2f(1.0));
+  let vC=viewPosAt((vec2f(pC)+vec2f(0.5))*invD,linDepth(textureLoad(depthTex,pC,0)));
+  let vR=viewPosAt((vec2f(pR)+vec2f(0.5))*invD,linDepth(textureLoad(depthTex,pR,0)));
+  let vD=viewPosAt((vec2f(pD)+vec2f(0.5))*invD,linDepth(textureLoad(depthTex,pD,0)));
+  let c=cross(vD-vC,vR-vC);
+  let l2=dot(c,c);
+  return select(vec3f(0.0,0.0,1.0),c*inverseSqrt(max(l2,1e-12)),l2>1e-12);
+}
+fn decodeSsss(a:f32)->vec2f{
+  if(a<1.5){return vec2f(0.0,0.0);}
+  let code=u32(round(a))-2u;
+  let rQ=min(code>>5u,62u);
+  let sQ=code&31u;
+  return vec2f(0.0005*exp2(f32(rQ)*0.160738456),f32(sQ)*(1.0/31.0));
+}
 const OFF4=array<f32,4>(0.12,0.30,0.62,1.00);
 const W0=vec3f(0.233,0.455,0.649);
 const W4=array<vec3f,4>(
@@ -26,17 +52,22 @@ const W4=array<vec3f,4>(
   vec3f(0.1495,0.0025,0.0),
 );
 fn evalJimenez(uv:vec2f)->vec4f{
-  let c0=textureSampleLevel(srcTex,ssssSmp,uv,0.0);
-  if(c0.a<0.5){return c0;}
-  let radScale=clamp(c0.a-1.0,0.0,4.0);
-  if(radScale<=0.001){return c0;}
   let dim=vec2f(textureDimensions(depthTex));
   let px0=vec2i(clamp(uv*dim,vec2f(0.0),dim-vec2f(1.0)));
   let d0=linDepth(textureLoad(depthTex,px0,0));
-  let radius=u_ssss.dirRadius.z*radScale;
+  let vp0=viewPosAt(uv,d0);
+  let nRaw=cross(dpdy(vp0),dpdx(vp0));
+  let nLen2=dot(nRaw,nRaw);
+  let hasN0=nLen2>1e-12;
+  let n0=select(vec3f(0.0,0.0,1.0),nRaw*inverseSqrt(max(nLen2,1e-12)),hasN0);
+  let c0=textureLoad(srcTex,px0,0);
+  if(c0.a<1.5){return c0;}
+  let dec=decodeSsss(c0.a);
+  let radius=dec.x;
+  if(radius<=1e-5||dec.y<=1e-4){return c0;}
   let uvRad=clamp((radius*u_ssss.projParams.z)/max(d0,0.08),0.001,0.055);
   let stepUv=u_ssss.dirRadius.xy*vec2f(uvRad/max(u_ssss.projParams.w,0.1),uvRad)*u_ssss.vpParams.xy;
-  let falloff=u_ssss.vpParams.z;
+  let falloff=1.0/max(radius*radius*9.0,1e-4);
   var sum=c0.rgb*W0;
   var wSum=W0;
   let uvMax=u_ssss.vpParams.xy-vec2f(0.5)/max(dim,vec2f(1.0));
@@ -45,14 +76,18 @@ fn evalJimenez(uv:vec2f)->vec4f{
     let wk=W4[k];
     for(var s=-1;s<=1;s=s+2){
       let suv=clamp(uv+o*f32(s),vec2f(0.0),uvMax);
-      let sc=textureSampleLevel(srcTex,ssssSmp,suv,0.0);
-      if(sc.a>=1.001){
-        let spx=vec2i(clamp(suv*dim,vec2f(0.0),dim-vec2f(1.0)));
+      let spx=vec2i(clamp(suv*dim,vec2f(0.0),dim-vec2f(1.0)));
+      let sLoad=textureLoad(srcTex,spx,0);
+      if(sLoad.a>=1.5){
+        let sLin=textureSampleLevel(srcTex,ssssSmp,suv,0.0);
+        let sRgb=select(sLoad.rgb,sLin.rgb,abs(sLin.a-sLoad.a)<1.0);
         let ds=linDepth(textureLoad(depthTex,spx,0));
         let dz=abs(d0-ds);
-        let bw=exp(-dz*dz*falloff);
-        let tw=wk*bw;
-        sum+=sc.rgb*tw;
+        let bwD=exp(-dz*dz*falloff);
+        let ns=depthNormalAt(spx,dim);
+        let bwN=select(1.0,smoothstep(0.15,0.85,max(dot(n0,ns),0.0)),hasN0);
+        let tw=wk*(bwD*bwN);
+        sum+=sRgb*tw;
         wSum+=tw;
       }else{
         sum+=c0.rgb*wk;
@@ -67,11 +102,12 @@ fn evalJimenez(uv:vec2f)->vec4f{
 }
 @fragment fn fs_ssss_blur_v_comp(i:VsOut)->@location(0)vec4f{
   let uv=i.uv*u_ssss.vpParams.xy;
-  let orig=textureSampleLevel(origTex,ssssSmp,uv,0.0);
-  if(orig.a<0.5){return vec4f(0.0);}
-  let radScale=clamp(orig.a-1.0,0.0,4.0);
-  if(radScale<=0.001){return vec4f(0.0);}
   let blurred=evalJimenez(uv).rgb;
-  let strength=clamp(u_ssss.dirRadius.w*min(radScale,1.0),0.0,1.0);
-  return vec4f((blurred-orig.rgb)*strength,0.0);
+  let dim=vec2f(textureDimensions(depthTex));
+  let px0=vec2i(clamp(uv*dim,vec2f(0.0),dim-vec2f(1.0)));
+  let orig=textureLoad(origTex,px0,0);
+  if(orig.a<1.5){return vec4f(0.0);}
+  let dec=decodeSsss(orig.a);
+  if(dec.x<=1e-5||dec.y<=1e-4){return vec4f(0.0);}
+  return vec4f((blurred-orig.rgb)*dec.y,0.0);
 }
