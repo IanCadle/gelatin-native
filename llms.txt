@@ -1,0 +1,64 @@
+# `@gelatin/native` — AI Agent Reference (`llms.txt`)
+
+Website: https://gelatin.dev | Core engine: https://github.com/IanCadle/Gelatin | Three.js bridge: https://github.com/IanCadle/gelatin-three-bridge
+
+Native Rust + `wgpu 31.0.1` + embedded Google V8 (`15.8`) desktop and mobile runtime for **Gelatin**.
+Compiles and runs Gelatin's exact canonical WGSL shaders (**55/55 standalone WGSL modules + 11/11 Naga 31.0.1 pipeline contracts**, plus 6 WGSL include fragments = 61 extracted files) directly on Vulkan, Direct3D 12, Metal, Android ARM64 Vulkan, and iOS ARM64 Metal without bundling a browser engine.
+
+## 1. Workspace Layout
+
+| Crate / Path | Role |
+| :--- | :--- |
+| `crates/gelatin-wgpu-host` | Core Rust `wgpu 31.0.1` + `winit 0.30` native host (`gelatin-native-bench`), `GPURenderBundle` replay, hardware `TIMESTAMP_QUERY`, headless PNG readback, and canonical extracted WGSL shaders (`generated/wgsl/*.wgsl`). |
+| `crates/gelatin-js-runtime` | Standalone JS/TS runtime (`gelatin-native`) embedding Google V8 `15.8` (`v8 158.1.0`) + W3C `navigator.gpu` bindings over `wgpu 31.0.1`, plus a `JavaScriptCore` host module (`src/jsc_host.rs`) for iOS. |
+| `crates/gelatin-anim` | Native SIMD forward kinematics, glTF keyframe sampling (`STEP`, `LINEAR`, `CUBICSPLINE`), morph-target blending, and skin matrix palette computation. |
+| `crates/gelatin-mobile-android` & `mobile/android/` | Android `arm64-v8a` Vulkan native host (`android-activity` / `GameActivity`) and Gradle project. |
+| `crates/gelatin-mobile-ios` & `mobile/ios/` | iOS `aarch64` Metal C-ABI static library, `GelatinMetalViewController.swift`, and XcodeGen `project.yml`. |
+| `crates/native-kernels/{bvh,meshlet,solid,spatial,terrain}` | Native C-ABI `cdylib` bindings compiling Gelatin's exact `#![no_std]` Rust kernel sources (`WASM_ABI_VERSION = 7`). |
+| `crates/vendor/{gelatin-abi,gelatin-xform}` | Vendored zero-drift ABI and transform crates synced by `scripts/extract-shaders.mjs` so standalone CI builds require no sibling checkouts. |
+
+## 2. Shader & Crate Synchronization
+
+Whenever WGSL shaders or ABI crates update in a sibling `../Gelatin` checkout, re-run:
+
+```bash
+node scripts/extract-shaders.mjs
+```
+
+This extracts all canonical WGSL modules from `../Gelatin/src/{gpu,meshlet}/` into `crates/gelatin-wgpu-host/generated/wgsl/` and syncs `crates/vendor/` so the native host stays bit-identical with `@gelatin/engine`.
+
+## 3. Build, Test & CLI Commands
+
+```bash
+# Build desktop binaries and workspace crates
+cargo build --release --workspace
+
+# Run full workspace test suite (Naga 55/55 WGSL + 11/11 contracts, CLOD CPU, V8, Rapier3D, SIMD anim)
+cargo test --release --workspace
+
+# Run headless native GPU scenes (Vulkan, Direct3D 12, or Metal via --backend auto)
+./target/release/gelatin-native-bench --scene furnace   --backend auto --width 1280 --height 720 --frames 120 --headless --json
+./target/release/gelatin-native-bench --scene lights256 --backend auto --width 1280 --height 720 --frames 120 --headless --json
+./target/release/gelatin-native-bench --scene clod      --backend auto --width 1280 --height 720 --frames 120 --headless --json
+./target/release/gelatin-native-bench --scene anim36    --backend auto --width 1280 --height 720 --frames 120 --headless --json
+
+# Run a JavaScript/Gelatin entrypoint natively via embedded V8 15.8 + wgpu
+./target/release/gelatin-native --entry app/main.mjs --backend auto --headless --json
+
+# Build all 5 native SIMD cdylib kernels (requires sibling ../Gelatin)
+node scripts/build-native-kernels.mjs
+```
+
+## 4. Mobile Targets & CI
+
+- **GitHub Actions (`.github/workflows/build-native-mobile.yml`):**
+  - Builds signed Android `arm64-v8a` Vulkan APKs (`lights256` and `clod`).
+  - Runs live Apple Silicon Metal GPU integration tests and builds the Xcode 16 `aarch64-apple-ios` Metal app bundle.
+- **BrowserStack App Automate (`scripts/run-browserstack-native.mjs`):**
+  - Uploads built APKs/IPAs and collects real-device telemetry JSON (`fps`, `gpuMsMedian`, `cpuMsMedian`, `errors`).
+
+## 5. Architecture Invariants
+
+- **Zero Shader Drift:** Never hand-fork WGSL inside `crates/gelatin-wgpu-host/generated/wgsl/`; fix WGSL at the root in `@gelatin/engine` and re-run `scripts/extract-shaders.mjs`.
+- **Naga 31.0.1 Validation:** Every standalone WGSL module and multi-module pipeline contract must pass `naga::front::wgsl::parse_str` and `naga::valid::Validator` in `cargo test`.
+- **Policy R1 Baseline WebGPU 1.0:** All native shaders stay legal under baseline WebGPU 1.0 limits (`<= 8` storage buffers, `<= 16` sampled textures per stage, `<= 4` bind groups, baseline-legal storage texture formats).

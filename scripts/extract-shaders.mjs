@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Extracts canonical WGSL shaders and exact GPU buffer layout constants directly from
-// `C:\Users\ianca\Desktop\Gelatin\src\gpu\` and `src\meshlet\visbuffer.mjs` (read-only).
+// `../Gelatin/src/gpu/` and `../Gelatin/src/meshlet/visbuffer.mjs` (read-only).
 // Single source of truth: guarantees ZERO shader or UBO-layout drift between Gelatin WebGPU and @gelatin/native.
 
 import fs from 'node:fs';
