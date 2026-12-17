@@ -23,18 +23,57 @@ fn viewPosAt(uv:vec2f,d:f32)->vec3f{
   let th=1.0/max(u_ssss.projParams.z,1e-4);
   return vec3f(ndc.x*u_ssss.projParams.w*th*d,ndc.y*th*d,-d);
 }
+fn orientN(c:vec3f,vC:vec3f)->vec3f{
+  let l2=dot(c,c);
+  var n=select(vec3f(0.0,0.0,1.0),c*inverseSqrt(max(l2,1e-12)),l2>1e-12);
+  if(dot(n,-vC)<0.0){n=-n;}
+  return n;
+}
 fn depthNormalAt(px:vec2i,dim:vec2f)->vec3f{
   let mx=vec2i(dim)-vec2i(1);
   let pC=clamp(px,vec2i(0),mx);
+  let pL=clamp(px-vec2i(1,0),vec2i(0),mx);
   let pR=clamp(px+vec2i(1,0),vec2i(0),mx);
+  let pU=clamp(px-vec2i(0,1),vec2i(0),mx);
   let pD=clamp(px+vec2i(0,1),vec2i(0),mx);
   let invD=vec2f(1.0)/max(dim,vec2f(1.0));
-  let vC=viewPosAt((vec2f(pC)+vec2f(0.5))*invD,linDepth(textureLoad(depthTex,pC,0)));
-  let vR=viewPosAt((vec2f(pR)+vec2f(0.5))*invD,linDepth(textureLoad(depthTex,pR,0)));
-  let vD=viewPosAt((vec2f(pD)+vec2f(0.5))*invD,linDepth(textureLoad(depthTex,pD,0)));
-  let c=cross(vD-vC,vR-vC);
-  let l2=dot(c,c);
-  return select(vec3f(0.0,0.0,1.0),c*inverseSqrt(max(l2,1e-12)),l2>1e-12);
+  let zC=linDepth(textureLoad(depthTex,pC,0));
+  let zL=linDepth(textureLoad(depthTex,pL,0));
+  let zR=linDepth(textureLoad(depthTex,pR,0));
+  let zU=linDepth(textureLoad(depthTex,pU,0));
+  let zD=linDepth(textureLoad(depthTex,pD,0));
+  let vC=viewPosAt((vec2f(pC)+vec2f(0.5))*invD,zC);
+  let dX=select(vC-viewPosAt((vec2f(pL)+vec2f(0.5))*invD,zL),viewPosAt((vec2f(pR)+vec2f(0.5))*invD,zR)-vC,abs(zR-zC)<abs(zL-zC));
+  let dY=select(vC-viewPosAt((vec2f(pU)+vec2f(0.5))*invD,zU),viewPosAt((vec2f(pD)+vec2f(0.5))*invD,zD)-vC,abs(zD-zC)<abs(zU-zC));
+  return orientN(cross(dY,dX),vC);
+}
+fn depthCreaseDot(px:vec2i,dim:vec2f,nRef:vec3f)->f32{
+  let mx=vec2i(dim)-vec2i(1);
+  let pC=clamp(px,vec2i(0),mx);
+  let pL=clamp(px-vec2i(1,0),vec2i(0),mx);
+  let pR=clamp(px+vec2i(1,0),vec2i(0),mx);
+  let pU=clamp(px-vec2i(0,1),vec2i(0),mx);
+  let pD=clamp(px+vec2i(0,1),vec2i(0),mx);
+  let invD=vec2f(1.0)/max(dim,vec2f(1.0));
+  let zC=linDepth(textureLoad(depthTex,pC,0));
+  let zL=linDepth(textureLoad(depthTex,pL,0));
+  let zR=linDepth(textureLoad(depthTex,pR,0));
+  let zU=linDepth(textureLoad(depthTex,pU,0));
+  let zD=linDepth(textureLoad(depthTex,pD,0));
+  let vC=viewPosAt((vec2f(pC)+vec2f(0.5))*invD,zC);
+  let dXL=vC-viewPosAt((vec2f(pL)+vec2f(0.5))*invD,zL);
+  let dXR=viewPosAt((vec2f(pR)+vec2f(0.5))*invD,zR)-vC;
+  let dYU=vC-viewPosAt((vec2f(pU)+vec2f(0.5))*invD,zU);
+  let dYD=viewPosAt((vec2f(pD)+vec2f(0.5))*invD,zD)-vC;
+  let dX=select(dXL,dXR,abs(zR-zC)<abs(zL-zC));
+  let dY=select(dYU,dYD,abs(zD-zC)<abs(zU-zC));
+  let zTol=max(zC*0.08,0.02);
+  var md=max(dot(nRef,orientN(cross(dY,dX),vC)),0.0);
+  if(textureLoad(srcTex,pL,0).a>=1.5&&abs(zL-zC)<zTol){md=min(md,max(dot(nRef,orientN(cross(dY,dXL),vC)),0.0));}
+  if(textureLoad(srcTex,pR,0).a>=1.5&&abs(zR-zC)<zTol){md=min(md,max(dot(nRef,orientN(cross(dY,dXR),vC)),0.0));}
+  if(textureLoad(srcTex,pU,0).a>=1.5&&abs(zU-zC)<zTol){md=min(md,max(dot(nRef,orientN(cross(dYU,dX),vC)),0.0));}
+  if(textureLoad(srcTex,pD,0).a>=1.5&&abs(zD-zC)<zTol){md=min(md,max(dot(nRef,orientN(cross(dYD,dX),vC)),0.0));}
+  return md;
 }
 fn decodeSsss(a:f32)->vec2f{
   if(a<1.5){return vec2f(0.0,0.0);}
@@ -59,7 +98,7 @@ fn evalJimenez(uv:vec2f)->vec4f{
   let nRaw=cross(dpdy(vp0),dpdx(vp0));
   let nLen2=dot(nRaw,nRaw);
   let hasN0=nLen2>1e-12;
-  let n0=select(vec3f(0.0,0.0,1.0),nRaw*inverseSqrt(max(nLen2,1e-12)),hasN0);
+  let n0=depthNormalAt(px0,dim);
   let c0=textureLoad(srcTex,px0,0);
   if(c0.a<1.5){return c0;}
   let dec=decodeSsss(c0.a);
@@ -79,14 +118,26 @@ fn evalJimenez(uv:vec2f)->vec4f{
       let spx=vec2i(clamp(suv*dim,vec2f(0.0),dim-vec2f(1.0)));
       let sLoad=textureLoad(srcTex,spx,0);
       if(sLoad.a>=1.5){
-        let sLin=textureSampleLevel(srcTex,ssssSmp,suv,0.0);
-        let sRgb=select(sLoad.rgb,sLin.rgb,abs(sLin.a-sLoad.a)<1.0);
         let ds=linDepth(textureLoad(depthTex,spx,0));
         let dz=abs(d0-ds);
         let bwD=exp(-dz*dz*falloff);
         let ns=depthNormalAt(spx,dim);
-        let bwN=select(1.0,smoothstep(0.15,0.85,max(dot(n0,ns),0.0)),hasN0);
-        let tw=wk*(bwD*bwN);
+        let mdS=depthCreaseDot(spx,dim,n0);
+        let bwN=select(1.0,smoothstep(0.45,0.92,mdS),hasN0);
+        let dirPx=vec2i(round(u_ssss.dirRadius.xy));
+        let fracAx=dot(suv*dim-(vec2f(spx)+vec2f(0.5)),u_ssss.dirRadius.xy);
+        let spx2=clamp(spx+select(-dirPx,dirPx,fracAx>=0.0),vec2i(0),vec2i(dim)-vec2i(1));
+        let md2=select(0.0,depthCreaseDot(spx2,dim,n0),mdS>0.90);
+        let sLin=textureSampleLevel(srcTex,ssssSmp,suv,0.0);
+        let sRgb=select(sLoad.rgb,sLin.rgb,abs(sLin.a-sLoad.a)<1.0&&mdS>0.90&&md2>0.90);
+        let vps=viewPosAt(suv,ds);
+        let pErr=max(abs(dot(vps-vp0,n0)),abs(dot(vps-vp0,ns)));
+        let bwP=exp(-pErr*pErr*(falloff*4.0));
+        let midPx=(px0+spx)/vec2i(2);
+        let dMid=linDepth(textureLoad(depthTex,midPx,0));
+        let cGap=abs(dMid-0.5*(d0+ds));
+        let bwC=exp(-cGap*cGap*(falloff*16.0));
+        let tw=wk*(bwD*bwN*bwP*bwC);
         sum+=sRgb*tw;
         wSum+=tw;
       }else{

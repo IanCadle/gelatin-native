@@ -51,8 +51,9 @@ v=(clamp(log2(max(v,vec3f(1e-6))),vec3f(-12.47393),vec3f(4.026069))+12.47393)/16
 return clamp(vec3f(dot(vec3f(1.19688,-0.09802,-0.09903),v),dot(vec3f(-0.0529,1.1519,-0.09896),v),dot(vec3f(-0.05297,-0.09804,1.15107),v)),vec3f(0.0),vec3f(1.0));}
 fn ign(p:vec2f)->f32{return fract(52.982919*fract(dot(p,vec2f(0.06711056,0.00583715))));}
 fn triDither(fc:vec2f)->f32{return(ign(fc)+ign(fc+vec2f(17.0,31.0))-1.0)*(0.5/255.0);}
-fn pbrNeutral(ci:vec3f)->vec3f{var c=max(ci,vec3f(0.0));let x=min(c.r,min(c.g,c.b));let ofs=select(0.04,x-6.25*x*x,x<0.08);c-=vec3f(ofs);let pk=max(c.r,max(c.g,c.b));if(pk<0.76){return clamp(c,vec3f(0.0),vec3f(1.0));}let d=0.24;let np=1.0-d*d/(pk+d-0.76);c*=np/pk;return clamp(mix(c,vec3f(np),1.0-1.0/(0.15*(pk-np)+1.0)),vec3f(0.0),vec3f(1.0));}
-fn tonemap(c:vec3f,tm:u32,fc:vec2f)->vec3f{if(tm==2u){return max(c,vec3f(0.0));}var m:vec3f;if(tm==1u){m=pbrNeutral(c);}else{m=agx(c);}return clamp(m+vec3f(triDither(fc)),vec3f(0.0),vec3f(1.0));}
+fn linToSrgb(c:vec3f)->vec3f{let x=clamp(c,vec3f(0.0),vec3f(1.0));return select(1.055*pow(max(x,vec3f(1e-6)),vec3f(1.0/2.4))-0.055,x*12.92,x<=vec3f(0.0031308));}
+fn pbrNeutral(ci:vec3f)->vec3f{var c=max(ci,vec3f(0.0));let x=min(c.r,min(c.g,c.b));c-=vec3f(select(0.04,x-6.25*x*x,x<0.08));let pk=max(c.r,max(c.g,c.b));if(pk<0.76){return clamp(c,vec3f(0.0),vec3f(1.0));}let np=1.0-0.0576/(pk-0.52);c*=np/pk;return clamp(mix(c,vec3f(np),1.0-1.0/(0.15*(pk-np)+1.0)),vec3f(0.0),vec3f(1.0));}
+fn tonemap(c:vec3f,tm:u32,fc:vec2f)->vec3f{let h=(u_frame.modeParams.w&(1u<<22u))!=0u;var m=c;if(tm==0u){m=agx(c);}else{if(tm==1u){m=pbrNeutral(c);}else if(h){return max(c,vec3f(0.0));}if(!h){m=linToSrgb(m);}}return clamp(m+vec3f(triDither(fc)),vec3f(0.0),vec3f(1.0));}
 fn directTm(c:vec3f,fc:vec2f,iv:vec2f,ex:f32,vg:f32,tm:u32)->vec3f{let v=fc*iv*2.0-1.0;return tonemap(c*max(ex,0.05)*clamp(1.0-dot(v,v)*vg,0.72,1.0),tm,fc);}struct DdgiCascadeDesc{anchorSpacing:vec4f,countsReloc:vec4f,scrollFlags:vec4i,biasHystMaxD:vec4f};struct DdgiCascadeUniform{cascades:array<DdgiCascadeDesc,2>,globalParams:vec4f};@group(0)@binding(0)var<uniform>u_frame:FrameUniforms;@group(0)@binding(1)var<storage,read>materials:array<MaterialGpu>;@group(0)@binding(2)var albedoTex:texture_2d_array<f32>;@group(0)@binding(3)var normalTex:texture_2d_array<f32>;@group(0)@binding(4)var ormTex:texture_2d_array<f32>;@group(0)@binding(5)var texSampler:sampler;@group(0)@binding(6)var shadowMap:texture_depth_2d_array;@group(0)@binding(7)var shadowSampler:sampler_comparison;@group(0)@binding(8)var<storage,read>clusterLights:array<PointLightGpu>;@group(0)@binding(9)var<storage,read>clusterGrid:array<vec2u>;@group(0)@binding(10)var<storage,read>clusterIndices:array<u32>;@group(0)@binding(11)var hdriEnvTex:texture_2d<f32>;@group(0)@binding(12)var hdriIrrTex:texture_2d<f32>;@group(0)@binding(13)var hdriSampler:sampler;@group(0)@binding(14)var extAlbedoTex:texture_2d_array<f32>;@group(0)@binding(15)var extNormalTex:texture_2d_array<f32>;@group(0)@binding(16)var extOrmTex:texture_2d_array<f32>;@group(0)@binding(17)var<storage,read>matExt:array<vec4f>;@group(0)@binding(18)var<uniform>localShadowMats:array<mat4x4f,12>;@group(0)@binding(19)var localShadowMap:texture_depth_2d_array;@group(0)@binding(23)var ddgiIrrArray:texture_2d_array<f32>;@group(0)@binding(24)var ddgiDistStateArray:texture_2d_array<f32>;@group(0)@binding(25)var<uniform>u_ddgi:DdgiCascadeUniform;
 struct StrandUniforms{
   rootMat:mat4x4f,
@@ -196,10 +197,19 @@ struct StrandVsOut{
   @location(1)tangent:vec3f,
   @location(2)cylNorm:vec3f,
   @location(3)uvCov:vec4f, // x=u[-1..1], y=v[0..1], z=coverage, w=strandSeed
+  @location(4)@interpolate(flat)strandId:u32,
 };
-fn strandIgn(p:vec2f,f:u32)->f32{
-  let o=vec2f(f32(f&63u)*5.588238,f32((f*3u)&63u)*1.718281);
-  return fract(52.9829189*fract(dot(p+o,vec2f(0.06711056,0.00583715))));
+fn strandHash(v:u32)->u32{
+  var x=v*747796405u+2891336453u;
+  x=((x>>((x>>28u)+4u))^x)*277803737u;
+  return (x>>22u)^x;
+}
+fn strandIgn(p:vec2f,f:u32,sid:u32)->f32{
+  let h=strandHash(sid);
+  let o=vec2f(f32(h&63u)*5.588238,f32((h>>6u)&63u)*1.718281);
+  let sOff=f32((h>>12u)&65535u)*(1.0/65536.0);
+  let base=fract(52.9829189*fract(dot(p+o,vec2f(0.06711056,0.00583715)))+sOff);
+  return fract(base+f32(f&255u)*0.61803399);
 }
 fn strandEnv(d:vec3f,lod:f32)->vec3f{
   if(u_frame.hdriParams.w>0.25){return textureSampleLevel(hdriEnvTex,hdriSampler,hdriUv(d,u_frame.hdriParams.y),clamp(lod,0.0,u_frame.hdriParams.z)).rgb*u_frame.hdriParams.x;}
@@ -236,15 +246,19 @@ fn strandSunSh(wp:vec3f,N:vec3f)->f32{
   let nMid=cMid.xy/max(abs(cMid.w),1e-5);
   let nEdg=cEdg.xy/max(abs(cEdg.w),1e-5);
   let trueW=length((nEdg-nMid)*u_frame.viewport.xy);
-  let minW=max(u_strand.radii.z,1.0);
+  let minW=max(u_strand.radii.z,2.0);
   let clampW=max(trueW,minW);
   let effR=r*(clampW/max(trueW,1e-4));
   let cov=clamp(trueW/clampW,0.002,1.0);
   let wpExp=wp+side*(sideS*effR);
+  let cExp=u_frame.viewProj*vec4f(wpExp,1.0);
+  let clipPos=select(cExp,vec4f((cExp.xy/cExp.w)*cMid.w,cMid.z,cMid.w),cMid.w>1e-5&&cExp.w>1e-5);
+  let wpPhys=wp+side*(sideS*r);
   let front=safeNormalize(cross(T,side),V);
   let cylN=safeNormalize(side*sideS+front*0.65,V);
-  let sid=f32((seg.w+u_strand.flags.w*2654435761u)&1023u)*(1.0/1023.0);
-  return StrandVsOut(u_frame.viewProj*vec4f(wpExp,1.0),wpExp,T,cylN,vec4f(sideS,vParam,cov,sid));
+  let strandKey=(seg.w+1u)^(u_strand.flags.w*2654435761u);
+  let sid=f32(strandKey&1023u)*(1.0/1023.0);
+  return StrandVsOut(clipPos,wpPhys,T,cylN,vec4f(sideS,vParam,cov,sid),strandKey);
 }
 fn shadeStrand(i:StrandVsOut)->vec3f{
   let wp=i.worldPos;
@@ -334,11 +348,27 @@ fn shadeStrand(i:StrandVsOut)->vec3f{
   let tipStart=clamp(u_strand.extra.z,0.05,0.99);
   let soft=u_strand.flags.y!=0u;
   if(soft&&i.uvCov.y>=tipStart){discard;}
-  let edgeFade=1.0-smoothstep(0.75,1.0,abs(i.uvCov.x));
-  let a=clamp(i.uvCov.z*u_strand.radii.y*edgeFade,0.0,1.0);
-  let th=strandIgn(i.clip.xy,select(0u,u_frame.modeParams.w&255u,u_frame.postParams.y>0.001));
-  if(a<=0.01||a<th){discard;}
-  return vec4f(shadeStrand(i),1.0);
+  let a=clamp(i.uvCov.z*u_strand.radii.y*2.0*max(1.0-abs(i.uvCov.x),0.0),0.0,1.0);
+  let temporal=u_strand.extra.w>0.5||u_frame.postParams.y>0.001;
+  let th=strandIgn(i.clip.xy,select(0u,u_frame.modeParams.w&255u,temporal),i.strandId);
+  if(a<=0.002||a<th){discard;}
+  return vec4f(shadeStrand(i),160.0);
+}
+@fragment fn fs_strand_opaque_a2c(i:StrandVsOut)->@location(0)vec4f{
+  let tipStart=clamp(u_strand.extra.z,0.05,0.99);
+  if(u_strand.flags.y!=0u&&i.uvCov.y>=tipStart){discard;}
+  let a=clamp(i.uvCov.z*u_strand.radii.y*2.0*max(1.0-abs(i.uvCov.x),0.0),0.0,1.0);
+  if(a<=0.002){discard;}
+  let temporal=u_strand.extra.w>0.5||u_frame.postParams.y>0.001;
+  let d=(strandIgn(i.clip.xy,select(0u,u_frame.modeParams.w&255u,temporal),i.strandId)-0.5)*0.25;
+  return vec4f(shadeStrand(i),clamp(a+d,0.0,1.0));
+}
+@fragment fn fs_strand_blend(i:StrandVsOut)->@location(0)vec4f{
+  let tipStart=clamp(u_strand.extra.z,0.05,0.99);
+  if(u_strand.flags.y!=0u&&i.uvCov.y>=tipStart){discard;}
+  let a=clamp(i.uvCov.z*u_strand.radii.y*2.0*max(1.0-abs(i.uvCov.x),0.0),0.0,1.0);
+  if(a<=0.002){discard;}
+  return vec4f(shadeStrand(i),a);
 }
 struct WboitOut{@location(0)accum:vec4f,@location(1)reveal:vec4f};
 @fragment fn fs_strand_wboit(i:StrandVsOut)->WboitOut{

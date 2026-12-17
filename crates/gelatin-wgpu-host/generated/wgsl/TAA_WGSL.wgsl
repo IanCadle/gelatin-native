@@ -51,8 +51,9 @@ v=(clamp(log2(max(v,vec3f(1e-6))),vec3f(-12.47393),vec3f(4.026069))+12.47393)/16
 return clamp(vec3f(dot(vec3f(1.19688,-0.09802,-0.09903),v),dot(vec3f(-0.0529,1.1519,-0.09896),v),dot(vec3f(-0.05297,-0.09804,1.15107),v)),vec3f(0.0),vec3f(1.0));}
 fn ign(p:vec2f)->f32{return fract(52.982919*fract(dot(p,vec2f(0.06711056,0.00583715))));}
 fn triDither(fc:vec2f)->f32{return(ign(fc)+ign(fc+vec2f(17.0,31.0))-1.0)*(0.5/255.0);}
-fn pbrNeutral(ci:vec3f)->vec3f{var c=max(ci,vec3f(0.0));let x=min(c.r,min(c.g,c.b));let ofs=select(0.04,x-6.25*x*x,x<0.08);c-=vec3f(ofs);let pk=max(c.r,max(c.g,c.b));if(pk<0.76){return clamp(c,vec3f(0.0),vec3f(1.0));}let d=0.24;let np=1.0-d*d/(pk+d-0.76);c*=np/pk;return clamp(mix(c,vec3f(np),1.0-1.0/(0.15*(pk-np)+1.0)),vec3f(0.0),vec3f(1.0));}
-fn tonemap(c:vec3f,tm:u32,fc:vec2f)->vec3f{if(tm==2u){return max(c,vec3f(0.0));}var m:vec3f;if(tm==1u){m=pbrNeutral(c);}else{m=agx(c);}return clamp(m+vec3f(triDither(fc)),vec3f(0.0),vec3f(1.0));}
+fn linToSrgb(c:vec3f)->vec3f{let x=clamp(c,vec3f(0.0),vec3f(1.0));return select(1.055*pow(max(x,vec3f(1e-6)),vec3f(1.0/2.4))-0.055,x*12.92,x<=vec3f(0.0031308));}
+fn pbrNeutral(ci:vec3f)->vec3f{var c=max(ci,vec3f(0.0));let x=min(c.r,min(c.g,c.b));c-=vec3f(select(0.04,x-6.25*x*x,x<0.08));let pk=max(c.r,max(c.g,c.b));if(pk<0.76){return clamp(c,vec3f(0.0),vec3f(1.0));}let np=1.0-0.0576/(pk-0.52);c*=np/pk;return clamp(mix(c,vec3f(np),1.0-1.0/(0.15*(pk-np)+1.0)),vec3f(0.0),vec3f(1.0));}
+fn tonemap(c:vec3f,tm:u32,fc:vec2f)->vec3f{let h=(u_frame.modeParams.w&(1u<<22u))!=0u;var m=c;if(tm==0u){m=agx(c);}else{if(tm==1u){m=pbrNeutral(c);}else if(h){return max(c,vec3f(0.0));}if(!h){m=linToSrgb(m);}}return clamp(m+vec3f(triDither(fc)),vec3f(0.0),vec3f(1.0));}
 fn directTm(c:vec3f,fc:vec2f,iv:vec2f,ex:f32,vg:f32,tm:u32)->vec3f{let v=fc*iv*2.0-1.0;return tonemap(c*max(ex,0.05)*clamp(1.0-dot(v,v)*vg,0.72,1.0),tm,fc);}@group(0)@binding(0)var<uniform>u_frame:FrameUniforms;@group(0)@binding(1)var curT:texture_2d<f32>;@group(0)@binding(2)var histT:texture_2d<f32>;@group(0)@binding(3)var dT:texture_depth_2d;@group(0)@binding(4)var ssrT:texture_2d<f32>;@group(0)@binding(5)var sL:sampler;@group(0)@binding(6)var aT:texture_2d<f32>;@group(0)@binding(7)var bT:texture_2d<f32>;struct PostOut{@builtin(position)clip:vec4f,@location(0)uv:vec2f};@vertex fn vs_post(@builtin(vertex_index)v:u32)->PostOut{let p=vec2f(f32((v<<1u)&2u),f32(v&2u))*2.0-1.0;return PostOut(vec4f(p,0.0,1.0),vec2f(p.x*0.5+0.5,0.5-p.y*0.5));}
 fn rgbToYCoCg(c:vec3f)->vec3f{return vec3f(0.25*c.r+0.5*c.g+0.25*c.b,0.5*c.r-0.5*c.b,-0.25*c.r+0.5*c.g-0.25*c.b);}
 fn yCoCgToRgb(y:vec3f)->vec3f{return max(vec3f(y.x+y.y-y.z,y.x+y.z,y.x-y.y-y.z),vec3f(0.0));}
@@ -72,7 +73,7 @@ return max(o/max(w12.x*w0.y+w0.x*w12.y+w12.x*w12.y+w3.x*w12.y+w12.x*w3.y,1e-4),v
 fn evalTaa(i:PostOut)->vec4f{let vp=u_frame.viewport.xy;let iv=u_frame.viewport.zw;let dSc=max(u_frame.timeInfo.zw,vec2f(0.5));let mx=vec2i(vp)-vec2i(1);let fp=clamp(vec2i(i.clip.xy),vec2i(0),mx);
 let cRaw=textureLoad(curT,fp,0);var cur=max(cRaw.rgb,vec3f(0.0));
 var ssrAdd=vec3f(0.0);var ssrMix=0.0;let indShare=clamp(floor(cRaw.a*0.5)/15.0,0.0,1.0);
-if(u_frame.postParams.x>0.001){let sr=textureSampleLevel(ssrT,sL,i.uv*dSc,0.0);ssrMix=clamp(sr.a*u_frame.postParams.x,0.0,0.92);ssrAdd=sr.rgb;cur=max(cur*(1.0-ssrMix*indShare*0.55)+ssrAdd*ssrMix,vec3f(0.0));}
+if(u_frame.postParams.x>0.001&&cRaw.a>=-0.5&&cRaw.a<31.5){let sr=textureSampleLevel(ssrT,sL,i.uv*dSc,0.0);ssrMix=clamp(sr.a*u_frame.postParams.x,0.0,0.92);ssrAdd=sr.rgb;cur=max(cur*(1.0-ssrMix*indShare*0.55)+ssrAdd*ssrMix,vec3f(0.0));}
 if(u_frame.postParams.y>=0.99||u_frame.modeParams.y!=0u){return vec4f(cur,cRaw.a);}
 var bestD=textureLoad(dT,fp,0);var bestP=fp;
 let d00=clamp(fp+vec2i(-1,-1),vec2i(0),mx);let z00=textureLoad(dT,d00,0);if(z00>bestD){bestD=z00;bestP=d00;}
@@ -92,15 +93,25 @@ for(var oy=-1;oy<=1;oy++){for(var ox=-1;ox<=1;ox++){if(ox==0&&oy==0){continue;}l
 if(ssrMix>0.0){s=max(s*(1.0-ssrMix*indShare*0.55)+ssrAdd*ssrMix,vec3f(0.0));}
 let yc=rgbToYCoCg(tMap(s));m1+=yc;m2+=yc*yc;}}
 m1*=1.0/9.0;let sig=sqrt(max(m2*(1.0/9.0)-m1*m1,vec3f(0.0)));let mnC=m1-sig*1.25;let mxC=m1+sig*1.25;
-let hDim=vec2f(textureDimensions(histT));let histC=yCoCgToRgb(clamp(rgbToYCoCg(tMap(sampleCatmullRom(pUv*dSc,hDim,1.0/max(hDim,vec2f(1.0))))),mnC,mxC));
-let curM=tMap(cur);let blended=tInv(mix(histC,curM,clamp(u_frame.postParams.y,0.04,0.5)));
-return vec4f(max(blended,vec3f(0.0)),cRaw.a);}
+let hDim=vec2f(textureDimensions(histT));
+let hPx=clamp(vec2i(pUv*dSc*hDim),vec2i(0),max(vec2i(hDim)-vec2i(1),vec2i(0)));
+let histA=textureLoad(histT,hPx,0).a;
+let curStrand=cRaw.a>=31.5;let histStrand=histA>=32.5;
+let pixMove=length((pUv-uCur)*vp);
+let strandHold=(curStrand||histStrand)&&pixMove<1.5;
+let histRgb=sampleCatmullRom(pUv*dSc,hDim,1.0/max(hDim,vec2f(1.0)));
+let histBil=max(textureSampleLevel(histT,sL,pUv*dSc,0.0).rgb,vec3f(0.0));
+let histC=yCoCgToRgb(clamp(rgbToYCoCg(tMap(histRgb)),mnC,mxC));
+let curM=tMap(cur);let taaW=clamp(u_frame.postParams.y,0.04,0.5);
+let blended=select(tInv(mix(histC,curM,taaW)),mix(histBil,cur,clamp(taaW,0.06,0.12)),strandHold);
+let outA=select(select(cRaw.a,histA-1.0,histStrand&&pixMove<1.5),160.0,curStrand);
+return vec4f(max(blended,vec3f(0.0)),outA);}
 @fragment fn fs_taa(i:PostOut)->@location(0)vec4f{return evalTaa(i);}
 struct TaaCompOut{@location(0)hist:vec4f,@location(1)out:vec4f};
 @fragment fn fs_taa_composite(i:PostOut)->TaaCompOut{
-let h=evalTaa(i);var col=h.rgb;
-let indShare=select(clamp(h.a,0.0,1.0),clamp(floor(h.a*0.5)/15.0,0.0,1.0),u_frame.postParams.x>0.001);
-if(u_frame.ssaoParams.x>0.5){let sa=textureSampleLevel(aT,sL,i.uv,0.0);let hasGi=u_frame.ssaoParams.z>0.001;let aoF=mix(1.0,clamp(select(sa.r,sa.a,hasGi),0.0,1.0),u_frame.ssaoParams.y);col*=mix(1.0,aoF,indShare);if(hasGi){col+=max(sa.rgb,vec3f(0.0))*u_frame.ssaoParams.z;}}
+let h=evalTaa(i);var col=h.rgb;let isUnlit=h.a<-0.5;let isStrand=h.a>=31.5;
+let indShare=select(select(clamp(h.a,0.0,1.0),clamp(floor(h.a*0.5)/15.0,0.0,1.0),u_frame.postParams.x>0.001),0.35,isStrand);
+if(!isUnlit&&u_frame.ssaoParams.x>0.5){let sa=textureSampleLevel(aT,sL,i.uv,0.0);let hasGi=u_frame.ssaoParams.z>0.001;let aoF=mix(1.0,clamp(select(sa.r,sa.a,hasGi),0.0,1.0),u_frame.ssaoParams.y);col*=mix(1.0,aoF,indShare);if(hasGi){col+=max(sa.rgb,vec3f(0.0))*u_frame.ssaoParams.z;}}
 if(u_frame.renderParams.y>0.001){col+=max(textureSampleLevel(bT,sL,i.uv,0.0).rgb,vec3f(0.0))*u_frame.renderParams.y;}
-let v=i.uv*2.0-1.0;let vg=clamp(1.0-dot(v,v)*u_frame.renderParams.w,0.72,1.0);
-return TaaCompOut(h,vec4f(tonemap(col*max(u_frame.renderParams.x,0.05)*vg,(u_frame.modeParams.w>>24u)&3u,i.clip.xy),1.0));}
+let v=i.uv*2.0-1.0;let vg=select(clamp(1.0-dot(v,v)*u_frame.renderParams.w,0.72,1.0),1.0,isUnlit);let expS=select(max(u_frame.renderParams.x,0.05),1.0,isUnlit);
+return TaaCompOut(h,vec4f(tonemap(col*expS*vg,(u_frame.modeParams.w>>24u)&3u,i.clip.xy),1.0));}

@@ -43,7 +43,9 @@ fn safeN(v:vec3f,fb:vec3f)->vec3f{let d=dot(v,v);return select(fb,v*inverseSqrt(
   let effR=r*(clampTx/max(trueTx,1e-4));
   let cov=clamp(trueTx/clampTx,0.002,1.0);
   let wpExp=wp+side*(sideS*effR);
-  return DomVsOut(u_dom.viewProj*vec4f(wpExp,1.0),cov);
+  let cExp=u_dom.viewProj*vec4f(wpExp,1.0);
+  let clipDom=select(cExp,vec4f((cExp.xy/cExp.w)*cMid.w,cMid.z,cMid.w),cMid.w>1e-5&&cExp.w>1e-5);
+  return DomVsOut(clipDom,cov);
 }
 @fragment fn fs_dom_depth(i:DomVsOut)->@location(0)f32{return i.clip.z;}
 @group(0)@binding(4)var domDepthTex:texture_2d_array<f32>;
