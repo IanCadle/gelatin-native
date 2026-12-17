@@ -100,6 +100,8 @@ pub const SS_CONTACT_SHADOW_WGSL: &str = include_str!("wgsl/SS_CONTACT_SHADOW_WG
 /// Extracted from `Gelatin/src/gpu/extra-shaders.mjs`
 pub const STENCIL_BIT_RESOLVE_WGSL: &str = include_str!("wgsl/STENCIL_BIT_RESOLVE_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/strands.mjs`
+pub const STRAND_BIND_WGSL: &str = include_str!("wgsl/STRAND_BIND_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/strands.mjs`
 pub const STRAND_DOM_DEPTH_WGSL: &str = include_str!("wgsl/STRAND_DOM_DEPTH_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/strands.mjs`
 pub const STRAND_DOM_OPACITY_WGSL: &str = include_str!("wgsl/STRAND_DOM_OPACITY_WGSL.wgsl");
@@ -134,7 +136,7 @@ pub const WBOIT_SKINNED_WGSL: &str = include_str!("wgsl/WBOIT_SKINNED_WGSL.wgsl"
 /// Extracted from `Gelatin/src/gpu/extra-shaders.mjs`
 pub const ZBIN_TILE_LIGHTS_WGSL: &str = include_str!("wgsl/ZBIN_TILE_LIGHTS_WGSL.wgsl");
 
-/// All 55 standalone entry-point WGSL modules extracted from Gelatin.
+/// All 56 standalone entry-point WGSL modules extracted from Gelatin.
 pub const STANDALONE_SHADERS: &[(&str, &str)] = &[
     ("BLOOM_UP_WGSL", BLOOM_UP_WGSL),
     ("BLOOM_WGSL", BLOOM_WGSL),
@@ -174,6 +176,7 @@ pub const STANDALONE_SHADERS: &[(&str, &str)] = &[
     ("SSSS_BLUR_WGSL", SSSS_BLUR_WGSL),
     ("SS_CONTACT_SHADOW_WGSL", SS_CONTACT_SHADOW_WGSL),
     ("STENCIL_BIT_RESOLVE_WGSL", STENCIL_BIT_RESOLVE_WGSL),
+    ("STRAND_BIND_WGSL", STRAND_BIND_WGSL),
     ("STRAND_DOM_DEPTH_WGSL", STRAND_DOM_DEPTH_WGSL),
     ("STRAND_DOM_OPACITY_WGSL", STRAND_DOM_OPACITY_WGSL),
     ("STRAND_MAIN_WGSL", STRAND_MAIN_WGSL),

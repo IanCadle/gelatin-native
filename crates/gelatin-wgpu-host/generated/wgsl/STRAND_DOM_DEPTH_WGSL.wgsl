@@ -7,6 +7,8 @@ struct StrandUniforms{
   radii:vec4f,       // x=defaultRadius, y=opacity, z=minPixelWidth, w=domDensity
   flags:vec4u,       // x=strideFloats(3|4), y=softTips(0|1), z=receiveShadow(0|1), w=seed
   extra:vec4f,       // x=jitterX, y=jitterY, z=tipFadeStart, w=isWboitPass(0|1)
+  pigment:vec4u,     // x=flags(1=sMel,2=sRed,4=sSeed,8=cvCol,16=cvMel,32=cvAlpha), y=strandCount, z=cvColOff, w=cvMelOff
+  pigExtra:vec4f,    // x=defaultRedness, yzw=reserved
 };
 struct DomUniforms{viewProj:mat4x4f,layerDepths:vec4f,params:vec4f};
 @group(0)@binding(0)var<uniform>u_strand:StrandUniforms;
