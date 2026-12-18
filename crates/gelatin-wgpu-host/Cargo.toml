@@ -14,6 +14,12 @@ path = "src/lib.rs"
 name = "gelatin-native-bench"
 path = "src/main.rs"
 
+[features]
+default = []
+# Opt-in Tier 2 vendor plugins (runtime libloading ONLY — zero proprietary DLLs or headers vendored).
+dlss-ngx = ["dep:libloading"]
+oidn = ["dep:libloading"]
+
 [dependencies]
 gelatin-abi.workspace = true
 gelatin-xform.workspace = true
@@ -25,3 +31,4 @@ bytemuck.workspace = true
 png.workspace = true
 naga.workspace = true
 rapier3d.workspace = true
+libloading = { version = "0.8", optional = true }

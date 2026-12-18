@@ -901,7 +901,7 @@ pub fn run_headless_scene_bench(
                 multiview_mask: None,
                 cache: None,
             });
-            let water_u_buf = host.create_buffer_with_bytes("g4_water_u", &[0u8; 160], wgpu::BufferUsages::UNIFORM);
+            let water_u_buf = host.create_buffer_with_bytes("g4_water_u", &[0u8; 224], wgpu::BufferUsages::UNIFORM);
             let comp_depth_view = target.depth_tex.create_view(&wgpu::TextureViewDescriptor::default());
             let comp_bg = host.device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("g4_comp_bg"),
@@ -1677,7 +1677,7 @@ impl SceneRenderSession {
                     multiview_mask: None,
                     cache: None,
                 });
-                let water_u_buf = create_buffer_with_bytes(device, queue, "g4_s_water_u", &[0u8; 160], wgpu::BufferUsages::UNIFORM);
+                let water_u_buf = create_buffer_with_bytes(device, queue, "g4_s_water_u", &[0u8; 224], wgpu::BufferUsages::UNIFORM);
                 let comp_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("g4_s_comp_bg"),
                     layout: &comp_pipe.get_bind_group_layout(0),

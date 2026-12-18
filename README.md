@@ -14,7 +14,7 @@
 
 # Gelatin Native (`@gelatin/native`)
 
-**Gelatin Native** is the standalone Rust + **`wgpu 31.0.1`** + embedded **Google V8 (`15.8`)** desktop and mobile runtime for [**Gelatin**](https://github.com/IanCadle/Gelatin). It compiles and runs Gelatin's exact canonical WGSL shaders (**`55/55` standalone modules + `11/11` pipeline contracts** validated via `naga 31.0.1`) and native SIMD crates directly on **Vulkan**, **Direct3D 12**, **Metal**, **Android ARM64**, and **iOS ARM64** — producing self-contained native binaries without bundling a browser engine.
+**Gelatin Native** is the standalone Rust + **`wgpu 31.0.1`** + embedded **Google V8 (`15.8`)** / Apple **`JavaScriptCore`** desktop and mobile runtime for [**Gelatin**](https://github.com/IanCadle/Gelatin). It compiles and runs Gelatin's exact canonical WGSL shaders (**`60/60` standalone modules + `11/11` pipeline contracts** validated via `naga 31.0.1`, including portable **`enable wgpu_ray_query;`** hardware RT shaders) and native SIMD crates directly on **Vulkan**, **Direct3D 12**, **Metal**, **Android ARM64**, and **iOS ARM64** — producing self-contained native executables with zero Electron or Chromium bundle.
 
 - **Website:** [gelatin.dev](https://gelatin.dev)
 - **Core engine:** [`IanCadle/Gelatin`](https://github.com/IanCadle/Gelatin)
@@ -26,7 +26,7 @@
 | Binary / Crate | Footprint / Role |
 | :--- | :--- |
 | **`gelatin-native-bench`** (`crates/gelatin-wgpu-host`) | **`~8.2 MB`** pure Rust `wgpu 31.0.1` + `winit 0.30` native host (`Vulkan` / `Direct3D 12` / `Metal`), `GPURenderBundle` replay, hardware `TIMESTAMP_QUERY`, headless PNG readback, `--backend vulkan\|dx12\|metal\|auto`, `--json` |
-| **`gelatin-native`** (`crates/gelatin-js-runtime`) | **`~50.6 MB`** standalone JS/TS runner embedding **Google V8 `15.8.62.23`** (`v8 158.1.0`) + W3C `navigator.gpu` over native `wgpu 31.0.1` + zero-copy native SIMD kernels (plus `JavaScriptCore` mobile host in `src/jsc_host.rs`) |
+| **`gelatin-native`** (`crates/gelatin-js-runtime`) | Standalone JS/TS runner & zero-toolchain **`G4NATV01`** packager (`gelatin-native build`): full W3C WebGPU 1.0 `navigator.gpu` + real ES Module loader + windowed `winit 0.30` swapchain & continuous `rAF` + **`wgpu_ray_query`** BLAS/TLAS hardware RT + Apple **`MetalFX`** / opt-in `--features dlss-ngx,oidn` + transparent native HUD overlay (`WebView2 Composition` / `WKWebView`), embedding V8 `15.8` on Win/Linux/Android and Apple `JavaScriptCore` on macOS/iOS |
 | **`crates/gelatin-anim`** | Native SIMD forward kinematics, glTF keyframe sampling (`STEP`/`LINEAR`/`CUBICSPLINE`), morph-target blending, and `36×65` (`2,340` joints) skin matrix palette (`0.030 ms/frame`) |
 | **`crates/native-kernels/{bvh,meshlet,solid,spatial,terrain}`** | Native C-ABI `cdylib` wrappers compiling Gelatin's exact `#![no_std]` Rust kernel sources (`WASM_ABI_VERSION = 7`) with zero duplication |
 | **`crates/gelatin-mobile-android`** & `mobile/android/` | Android `arm64-v8a` Vulkan `android-activity` / `GameActivity` native host + Gradle build |
@@ -69,15 +69,17 @@ Core runtime crates (`gelatin-wgpu-host`, `gelatin-js-runtime`, `gelatin-anim`, 
 # Build default native runtime binaries in release mode
 cargo build --release
 
-# Run the workspace test suite (Naga 55/55 WGSL + 11/11 contracts, CLOD CPU, V8, Rapier3D, SIMD anim)
+# Run the workspace test suite (Naga 60/60 WGSL + 11/11 contracts, HW Ray Queries, mountViewer E2E, G4NATV01 packager, HUD, Rapier3D, SIMD anim)
 cargo test --release
 
-# Run a headless native GPU benchmark (Vulkan, Direct3D 12, or Metal)
-./target/release/gelatin-native-bench --scene clod --backend auto --width 1280 --height 720 --frames 120 --headless --json --out out/clod.png
+# Run an unmodified Gelatin ESM app in a live native Vulkan/Metal/DX12 window
+./target/release/gelatin-native --entry app/main.mjs --backend auto
 
-# Run via embedded V8 15.8 + W3C navigator.gpu host
-./target/release/gelatin-native --scene lights256 --backend auto --headless --json
-./target/release/gelatin-native --entry app/main.mjs --headless --json
+# Package into a zero-toolchain standalone executable (appends 64B-aligned G4NATV01 VFS + CRC-32 trailer)
+./target/release/gelatin-native build app/main.mjs --out dist/MyGame.exe --gui
+
+# Optional Tier-2 proprietary/denoiser bridges (strict MIT hygiene: runtime libloading only, 0 vendored DLLs)
+cargo build --release --features "dlss-ngx oidn"
 ```
 
 ## Scripts

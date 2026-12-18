@@ -319,6 +319,10 @@ pub struct NativeHost {
     pub instance: wgpu::Instance,
     pub adapter: wgpu::Adapter,
     pub adapter_info: wgpu::AdapterInfo,
+    pub adapter_limits: wgpu::Limits,
+    pub device_limits: wgpu::Limits,
+    pub device_features: wgpu::Features,
+    pub ray_query_enabled: bool,
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub timestamps: Option<GpuTimestampPool>,
@@ -326,23 +330,116 @@ pub struct NativeHost {
 }
 
 impl NativeHost {
-    fn create_instance(config: &HostConfig) -> wgpu::Instance {
-        let backends = config
-            .backend
-            .or_else(wgpu::Backends::from_env)
-            .unwrap_or(wgpu::Backends::PRIMARY);
+    fn create_instance_for_backends(backends: wgpu::Backends) -> wgpu::Instance {
         let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
         desc.backends = backends;
         wgpu::Instance::new(desc)
     }
 
-    /// Initialize a headless offscreen `wgpu 31.0.1` device (D3D12 / Vulkan / Metal).
+    pub fn create_instance(config: &HostConfig) -> wgpu::Instance {
+        let backends = config
+            .backend
+            .or_else(wgpu::Backends::from_env)
+            .unwrap_or_else(|| {
+                #[cfg(target_os = "windows")]
+                {
+                    // Prefer Vulkan 1.2+ on Windows for in-process Naga SPIR-V ray queries
+                    // with zero proprietary dxil.dll dependency (falls back to PRIMARY if unavailable).
+                    wgpu::Backends::VULKAN | wgpu::Backends::DX12
+                }
+                #[cfg(not(target_os = "windows"))]
+                {
+                    wgpu::Backends::PRIMARY
+                }
+            });
+        Self::create_instance_for_backends(backends)
+    }
+
+    /// Initialize a headless offscreen `wgpu 31.0.1` device (Vulkan-first on Windows auto, D3D12 / Metal).
     pub fn new_headless(config: &HostConfig) -> Result<Self, String> {
+        #[cfg(target_os = "windows")]
+        if config.backend.is_none() && std::env::var_os("WGPU_BACKEND").is_none() {
+            let vk_inst = Self::create_instance_for_backends(wgpu::Backends::VULKAN);
+            if let Ok(host) = Self::from_instance_and_surface(vk_inst, None, config) {
+                return Ok(host);
+            }
+        }
         let instance = Self::create_instance(config);
         Self::from_instance_and_surface(instance, None, config)
     }
 
-    fn from_instance_and_surface(
+    /// Build requested device limits clamped to adapter capabilities (matching Gelatin's desktop caps:
+    /// up to 2 GiB buffers, 1 GiB storage bindings, 32 sampled textures, 2048 array layers, plus
+    /// acceleration structure limits when hardware ray queries are enabled).
+    pub fn build_requested_limits(adapter_limits: &wgpu::Limits, enable_ray_query: bool) -> wgpu::Limits {
+        let mut lim = wgpu::Limits::default();
+        lim.max_texture_dimension_1d = adapter_limits.max_texture_dimension_1d.min(16384).max(lim.max_texture_dimension_1d);
+        lim.max_texture_dimension_2d = adapter_limits.max_texture_dimension_2d.min(16384).max(lim.max_texture_dimension_2d);
+        lim.max_texture_dimension_3d = adapter_limits.max_texture_dimension_3d.min(2048).max(lim.max_texture_dimension_3d);
+        lim.max_texture_array_layers = adapter_limits.max_texture_array_layers.min(2048).max(lim.max_texture_array_layers);
+        lim.max_bind_groups = adapter_limits.max_bind_groups.min(8).max(lim.max_bind_groups);
+        lim.max_bindings_per_bind_group = adapter_limits.max_bindings_per_bind_group.min(1000).max(lim.max_bindings_per_bind_group);
+        lim.max_sampled_textures_per_shader_stage = adapter_limits
+            .max_sampled_textures_per_shader_stage
+            .min(32)
+            .max(lim.max_sampled_textures_per_shader_stage);
+        lim.max_samplers_per_shader_stage = adapter_limits
+            .max_samplers_per_shader_stage
+            .min(32)
+            .max(lim.max_samplers_per_shader_stage);
+        lim.max_storage_buffers_per_shader_stage = adapter_limits
+            .max_storage_buffers_per_shader_stage
+            .min(16)
+            .max(lim.max_storage_buffers_per_shader_stage);
+        lim.max_storage_textures_per_shader_stage = adapter_limits
+            .max_storage_textures_per_shader_stage
+            .min(8)
+            .max(lim.max_storage_textures_per_shader_stage);
+        lim.max_uniform_buffers_per_shader_stage = adapter_limits
+            .max_uniform_buffers_per_shader_stage
+            .min(16)
+            .max(lim.max_uniform_buffers_per_shader_stage);
+        lim.max_uniform_buffer_binding_size = adapter_limits
+            .max_uniform_buffer_binding_size
+            .min(65536)
+            .max(lim.max_uniform_buffer_binding_size);
+        lim.max_storage_buffer_binding_size = adapter_limits
+            .max_storage_buffer_binding_size
+            .min(1024 * 1024 * 1024)
+            .max(lim.max_storage_buffer_binding_size);
+        lim.max_buffer_size = adapter_limits
+            .max_buffer_size
+            .min(2 * 1024 * 1024 * 1024)
+            .max(lim.max_buffer_size);
+        lim.max_compute_workgroup_storage_size = adapter_limits
+            .max_compute_workgroup_storage_size
+            .min(65536)
+            .max(lim.max_compute_workgroup_storage_size);
+        lim.max_compute_invocations_per_workgroup = adapter_limits
+            .max_compute_invocations_per_workgroup
+            .min(1024)
+            .max(lim.max_compute_invocations_per_workgroup);
+        lim.max_compute_workgroup_size_x = adapter_limits.max_compute_workgroup_size_x.min(1024).max(lim.max_compute_workgroup_size_x);
+        lim.max_compute_workgroup_size_y = adapter_limits.max_compute_workgroup_size_y.min(1024).max(lim.max_compute_workgroup_size_y);
+        lim.max_compute_workgroup_size_z = adapter_limits.max_compute_workgroup_size_z.min(64).max(lim.max_compute_workgroup_size_z);
+        lim.max_compute_workgroups_per_dimension = adapter_limits
+            .max_compute_workgroups_per_dimension
+            .min(65535)
+            .max(lim.max_compute_workgroups_per_dimension);
+        lim.max_color_attachments = adapter_limits.max_color_attachments.min(8).max(lim.max_color_attachments);
+        lim.max_color_attachment_bytes_per_sample = adapter_limits
+            .max_color_attachment_bytes_per_sample
+            .min(64)
+            .max(lim.max_color_attachment_bytes_per_sample);
+        lim.min_uniform_buffer_offset_alignment = adapter_limits.min_uniform_buffer_offset_alignment;
+        lim.min_storage_buffer_offset_alignment = adapter_limits.min_storage_buffer_offset_alignment;
+        if enable_ray_query {
+            lim = lim.using_acceleration_structure_values(adapter_limits.clone());
+        }
+        lim
+    }
+
+    pub fn from_instance_and_surface(
         instance: wgpu::Instance,
         compatible_surface: Option<&wgpu::Surface<'_>>,
         config: &HostConfig,
@@ -356,8 +453,10 @@ impl NativeHost {
         .map_err(|e| format!("wgpu request_adapter failed: {e}"))?;
 
         let adapter_info = adapter.get_info();
+        let adapter_limits = adapter.limits();
         let supported = adapter.features();
         let mut required_features = wgpu::Features::empty();
+
         let has_timestamps = supported.contains(wgpu::Features::TIMESTAMP_QUERY);
         if has_timestamps {
             required_features |= wgpu::Features::TIMESTAMP_QUERY;
@@ -368,13 +467,47 @@ impl NativeHost {
             ));
         }
 
+        // Request standard Gelatin Policy-R1 optional features when supported by the adapter.
+        for feat in [
+            wgpu::Features::TEXTURE_COMPRESSION_BC,
+            wgpu::Features::TEXTURE_COMPRESSION_ETC2,
+            wgpu::Features::TEXTURE_COMPRESSION_ASTC,
+            wgpu::Features::SHADER_F16,
+            wgpu::Features::SUBGROUP,
+        ] {
+            if supported.contains(feat) {
+                required_features |= feat;
+            }
+        }
+
+        // Enable hardware ray queries (`enable wgpu_ray_query;`) when supported and not disabled.
+        let disable_rq = std::env::var("GELATIN_DISABLE_RAY_QUERY")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        let ray_query_enabled =
+            !disable_rq && supported.contains(wgpu::Features::EXPERIMENTAL_RAY_QUERY);
+        if ray_query_enabled {
+            required_features |= wgpu::Features::EXPERIMENTAL_RAY_QUERY;
+        }
+
+        let required_limits = Self::build_requested_limits(&adapter_limits, ray_query_enabled);
+        let experimental_features = if ray_query_enabled {
+            unsafe { wgpu::ExperimentalFeatures::enabled() }
+        } else {
+            wgpu::ExperimentalFeatures::disabled()
+        };
+
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("gelatin_native_device"),
             required_features,
-            required_limits: wgpu::Limits::default(),
+            required_limits,
+            experimental_features,
             ..Default::default()
         }))
         .map_err(|e| format!("wgpu request_device failed: {e}"))?;
+
+        let device_limits = device.limits();
+        let device_features = device.features();
 
         let timestamps = if has_timestamps {
             Some(GpuTimestampPool::new(&device, &queue, 16))
@@ -386,11 +519,60 @@ impl NativeHost {
             instance,
             adapter,
             adapter_info,
+            adapter_limits,
+            device_limits,
+            device_features,
+            ray_query_enabled,
             device,
             queue,
             timestamps,
             bundle_cache: RenderBundleCache::new(),
         })
+    }
+
+    /// Initialize a windowed `NativeHost` + configured `wgpu::Surface<'static>` (Windows Vulkan-first
+    /// when `config.backend` is `None` and `WGPU_BACKEND` is unset).
+    pub fn new_for_window(
+        window: Arc<Window>,
+        config: &HostConfig,
+    ) -> Result<(Self, wgpu::Surface<'static>, wgpu::SurfaceConfiguration), String> {
+        let init_with = |instance: wgpu::Instance| -> Result<(Self, wgpu::Surface<'static>, wgpu::SurfaceConfiguration), String> {
+            let surface = instance
+                .create_surface(window.clone())
+                .map_err(|e| format!("wgpu create_surface failed: {e}"))?;
+            let host = Self::from_instance_and_surface(instance, Some(&surface), config)?;
+            let caps = surface.get_capabilities(&host.adapter);
+            let sz = window.inner_size();
+            let mut sc = surface
+                .get_default_config(&host.adapter, sz.width.max(1), sz.height.max(1))
+                .ok_or_else(|| String::from("surface incompatible with selected adapter"))?;
+            // Prefer non-sRGB BGRA/RGBA8 format matching navigator.gpu.getPreferredCanvasFormat()
+            // so Gelatin's AgX composite shader outputs sRGB once without double-gamma.
+            if let Some(fmt) = caps.formats.iter().copied().find(|f| {
+                matches!(
+                    f,
+                    wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm
+                )
+            }) {
+                sc.format = fmt;
+            }
+            sc.usage |= caps.usages & (wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST);
+            let desired_pm = config.present_mode.to_wgpu();
+            if caps.present_modes.contains(&desired_pm) {
+                sc.present_mode = desired_pm;
+            }
+            sc.desired_maximum_frame_latency = 2;
+            surface.configure(&host.device, &sc);
+            Ok((host, surface, sc))
+        };
+
+        #[cfg(target_os = "windows")]
+        if config.backend.is_none() && std::env::var_os("WGPU_BACKEND").is_none() {
+            if let Ok(ok) = init_with(Self::create_instance_for_backends(wgpu::Backends::VULKAN)) {
+                return Ok(ok);
+            }
+        }
+        init_with(Self::create_instance(config))
     }
 
     /// Create a WGSL `ShaderModule` (thin W3C WebGPU surface).

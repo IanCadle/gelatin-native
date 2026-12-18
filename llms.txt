@@ -2,8 +2,8 @@
 
 Website: https://gelatin.dev | Core engine: https://github.com/IanCadle/Gelatin | Three.js bridge: https://github.com/IanCadle/gelatin-three-bridge
 
-Native Rust + `wgpu 31.0.1` + embedded Google V8 (`15.8`) desktop and mobile runtime for **Gelatin**.
-Compiles and runs Gelatin's exact canonical WGSL shaders (**55/55 standalone WGSL modules + 11/11 Naga 31.0.1 pipeline contracts**, plus 6 WGSL include fragments = 61 extracted files) directly on Vulkan, Direct3D 12, Metal, Android ARM64 Vulkan, and iOS ARM64 Metal without bundling a browser engine.
+Native Rust + `wgpu 31.0.1` + embedded Google V8 (`15.8`) / Apple `JavaScriptCore` desktop and mobile runtime for **Gelatin**.
+Compiles and runs Gelatin's exact canonical WGSL shaders (**60/60 standalone WGSL modules + 11/11 Naga 31.0.1 pipeline contracts**, including portable `enable wgpu_ray_query;` hardware RT shaders) directly on Vulkan, Direct3D 12, Metal, Android ARM64 Vulkan, and iOS ARM64 Metal without bundling a browser engine. See also `.agents/skills/gelatin-native/SKILL.md`.
 
 ## 1. Workspace Layout
 
@@ -33,17 +33,17 @@ This extracts all canonical WGSL modules from `../Gelatin/src/{gpu,meshlet}/` in
 # Build desktop binaries and workspace crates
 cargo build --release --workspace
 
-# Run full workspace test suite (Naga 55/55 WGSL + 11/11 contracts, CLOD CPU, V8, Rapier3D, SIMD anim)
+# Run full workspace test suite (Naga 60/60 WGSL + 11/11 contracts, HW ray_query, mountViewer E2E, G4NATV01 packager, HUD, Rapier3D, SIMD anim)
 cargo test --release --workspace
 
-# Run headless native GPU scenes (Vulkan, Direct3D 12, or Metal via --backend auto)
-./target/release/gelatin-native-bench --scene furnace   --backend auto --width 1280 --height 720 --frames 120 --headless --json
-./target/release/gelatin-native-bench --scene lights256 --backend auto --width 1280 --height 720 --frames 120 --headless --json
-./target/release/gelatin-native-bench --scene clod      --backend auto --width 1280 --height 720 --frames 120 --headless --json
-./target/release/gelatin-native-bench --scene anim36    --backend auto --width 1280 --height 720 --frames 120 --headless --json
+# Run an unmodified Gelatin ESM app natively in a winit window (Vulkan-first on Windows, Metal on Apple)
+./target/release/gelatin-native --entry app/main.mjs --backend auto
 
-# Run a JavaScript/Gelatin entrypoint natively via embedded V8 15.8 + wgpu
-./target/release/gelatin-native --entry app/main.mjs --backend auto --headless --json
+# Package into a single standalone native executable (zero rustc required for end users)
+./target/release/gelatin-native build app/main.mjs --out dist/MyGame.exe --gui --json
+
+# Optional Tier-2 features (strict MIT hygiene: runtime libloading only, 0 vendored DLLs)
+cargo test -p gelatin-wgpu-host -p gelatin-js-runtime --features "dlss-ngx oidn"
 
 # Build all 5 native SIMD cdylib kernels (requires sibling ../Gelatin)
 node scripts/build-native-kernels.mjs

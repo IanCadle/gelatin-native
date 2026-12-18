@@ -647,6 +647,7 @@ dependencies = [
  "naga",
  "v8",
  "wgpu",
+ "winit",
 ]
 
 [[package]]
@@ -715,6 +716,7 @@ dependencies = [
  "gelatin-abi",
  "gelatin-anim",
  "gelatin-xform",
+ "libloading",
  "naga",
  "png",
  "pollster",

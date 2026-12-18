@@ -65,6 +65,14 @@ pub const PRE_SKIN_CSR_WGSL: &str = include_str!("wgsl/PRE_SKIN_CSR_WGSL.wgsl");
 pub const PRE_SKIN_WGSL: &str = include_str!("wgsl/PRE_SKIN_WGSL.wgsl");
 /// Extracted from `Gelatin/src/meshlet/visbuffer.mjs`
 pub const QUANT_SLAB_WGSL: &str = include_str!("wgsl/QUANT_SLAB_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/rt-shaders.mjs`
+pub const RT_DDGI_TRACE_WGSL: &str = include_str!("wgsl/RT_DDGI_TRACE_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/rt-shaders.mjs`
+pub const RT_PATHTRACE_WGSL: &str = include_str!("wgsl/RT_PATHTRACE_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/rt-shaders.mjs`
+pub const RT_SHADOWS_WGSL: &str = include_str!("wgsl/RT_SHADOWS_WGSL.wgsl");
+/// Extracted from `Gelatin/src/gpu/rt-shaders.mjs`
+pub const RT_SSR_HYBRID_WGSL: &str = include_str!("wgsl/RT_SSR_HYBRID_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/trans-shaders.mjs`
 pub const SHADOW_CATCHER_WGSL: &str = include_str!("wgsl/SHADOW_CATCHER_WGSL.wgsl");
 /// Extracted from `Gelatin/src/gpu/extra-shaders.mjs`
@@ -136,7 +144,7 @@ pub const WBOIT_SKINNED_WGSL: &str = include_str!("wgsl/WBOIT_SKINNED_WGSL.wgsl"
 /// Extracted from `Gelatin/src/gpu/extra-shaders.mjs`
 pub const ZBIN_TILE_LIGHTS_WGSL: &str = include_str!("wgsl/ZBIN_TILE_LIGHTS_WGSL.wgsl");
 
-/// All 56 standalone entry-point WGSL modules extracted from Gelatin.
+/// All 60 standalone entry-point WGSL modules extracted from Gelatin.
 pub const STANDALONE_SHADERS: &[(&str, &str)] = &[
     ("BLOOM_UP_WGSL", BLOOM_UP_WGSL),
     ("BLOOM_WGSL", BLOOM_WGSL),
@@ -160,6 +168,10 @@ pub const STANDALONE_SHADERS: &[(&str, &str)] = &[
     ("PICK_SKINNED_WGSL", PICK_SKINNED_WGSL),
     ("PRE_SKIN_CSR_WGSL", PRE_SKIN_CSR_WGSL),
     ("PRE_SKIN_WGSL", PRE_SKIN_WGSL),
+    ("RT_DDGI_TRACE_WGSL", RT_DDGI_TRACE_WGSL),
+    ("RT_PATHTRACE_WGSL", RT_PATHTRACE_WGSL),
+    ("RT_SHADOWS_WGSL", RT_SHADOWS_WGSL),
+    ("RT_SSR_HYBRID_WGSL", RT_SSR_HYBRID_WGSL),
     ("SHADOW_CATCHER_WGSL", SHADOW_CATCHER_WGSL),
     ("SHADOW_CLIP_WGSL", SHADOW_CLIP_WGSL),
     ("SHADOW_OPAQUE_WGSL", SHADOW_OPAQUE_WGSL),

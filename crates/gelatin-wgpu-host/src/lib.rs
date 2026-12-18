@@ -2,11 +2,14 @@
 //! Gelatin WGSL shaders (`extracted from ../Gelatin/src/gpu/`) and SIMD Rust kernels
 //! (`gelatin-abi`, `gelatin-xform`, `gelatin-anim`, real `rapier3d 0.36.1`, and native `gelatin-native-*`).
 
+pub mod dlss_ngx;
 pub mod host;
 pub mod kernels;
+pub mod oidn;
 pub mod physics;
 pub mod pipelines;
 pub mod scenes;
+pub mod upscaler;
 
 #[allow(dead_code)]
 pub mod shaders {
@@ -283,5 +286,79 @@ mod tests {
             eprintln!("[gelatin-wgpu-host] CLOD CPU raster check: {visible_ccw_tris} front-facing CCW in-frustum triangles");
             assert!(visible_ccw_tris >= 10_000, "expected >=10,000 visible front-facing CLOD tris, got {visible_ccw_tris}");
         }
+    }
+
+    #[test]
+    fn test_wave3_wave4_upscaler_dlss_oidn_and_mit_license_hygiene() {
+        use crate::dlss_ngx::DlssNgxRuntime;
+        use crate::oidn::OidnStillDenoiser;
+        use crate::upscaler::{
+            default_active_upscaler, probe_available_upscalers, NativeUpscalerKind, UpscalerConfig,
+            UpscalerSyncMode,
+        };
+
+        // 1. Motion-vector scaling matches Gelatin `rt.mvv` (`prevUv - curUv`) -> pixel offsets
+        let cfg = UpscalerConfig {
+            render_width: 960,
+            render_height: 540,
+            display_width: 1920,
+            display_height: 1080,
+            hdr: true,
+            reactive_mask: true,
+        };
+        assert_eq!(cfg.motion_vector_scale(), [960.0, 540.0]);
+
+        // 2. Pure-WGSL TAAU baseline is always probed; sync modes match verified wgpu-hal 31.0.1 contracts
+        let vk_avail = probe_available_upscalers(wgpu::Backend::Vulkan);
+        assert!(vk_avail.contains(&NativeUpscalerKind::TaauWgsl));
+        assert_eq!(DlssNgxRuntime::sync_mode_for_backend(wgpu::Backend::Vulkan), UpscalerSyncMode::Inline);
+        assert_eq!(DlssNgxRuntime::sync_mode_for_backend(wgpu::Backend::Dx12), UpscalerSyncMode::SplitSubmit);
+
+        let (_active, sync) = default_active_upscaler(wgpu::Backend::Vulkan);
+        assert_eq!(sync, UpscalerSyncMode::Inline);
+
+        // 3. When proprietary DLLs are not supplied by the user, DLSS-NGX & OIDN degrade cleanly
+        if !DlssNgxRuntime::is_dll_present() {
+            assert!(DlssNgxRuntime::try_load(wgpu::Backend::Vulkan, cfg).is_err());
+        }
+        if !OidnStillDenoiser::is_available() {
+            assert!(OidnStillDenoiser::try_load().is_err());
+        }
+
+        // 4. Strict MIT license hygiene: 0 proprietary DLLs/SDKs vendored anywhere in repo!
+        let repo_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..");
+        let forbidden = [
+            "nvngx_dlss.dll",
+            "libnvidia-ngx-dlss.so",
+            "dxil.dll",
+            "OpenImageDenoise.dll",
+            "sl.interposer.dll",
+        ];
+        fn scan_dir(dir: &std::path::Path, forbidden: &[&str]) {
+            if let Ok(entries) = std::fs::read_dir(dir) {
+                for ent in entries.flatten() {
+                    let p = ent.path();
+                    let name = ent.file_name();
+                    let name_s = name.to_string_lossy();
+                    if name_s == "target" || name_s == ".git" {
+                        continue;
+                    }
+                    if p.is_dir() {
+                        scan_dir(&p, forbidden);
+                    } else {
+                        for bad in forbidden {
+                            assert!(
+                                !name_s.eq_ignore_ascii_case(bad),
+                                "MIT hygiene violation: proprietary binary '{}' must never be vendored!",
+                                p.display()
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        scan_dir(&repo_root, &forbidden);
     }
 }
